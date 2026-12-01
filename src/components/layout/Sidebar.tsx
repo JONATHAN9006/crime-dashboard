@@ -342,11 +342,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
             <div className={clsx('flex items-center justify-center rounded-full border border-white/25 bg-white/5', colapsado ? 'h-10 w-10' : 'h-12 w-12')}>
               <img src="/assets/icono-analitica.svg" alt="Análisis de datos" className={colapsado ? 'h-7 w-7' : 'h-8 w-8'} />
             </div>
-<<<<<<< HEAD
             {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.01 · v289" posicion="arriba" />}
-=======
-            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.01 · v288" posicion="arriba" />}
->>>>>>> ce45e6c3ce4a8b3f859bea7c7c88007e06fc22fe
           </div>
           {!colapsado && (
             <div className="min-w-0">
@@ -362,11 +358,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
                 </p>
               )}
               <p className="truncate text-[11.5px] text-emerald-100/75">Elaborado por: <span className="font-semibold text-white">Ing. Jonathan Gomez</span></p>
-<<<<<<< HEAD
               <p className="text-[10.5px] text-emerald-100/50">v2026.12.01 · v289</p>
-=======
-              <p className="text-[10.5px] text-emerald-100/50">v2026.12.01 · v288</p>
->>>>>>> ce45e6c3ce4a8b3f859bea7c7c88007e06fc22fe
             </div>
           )}
         </div>
