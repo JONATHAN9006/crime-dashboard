@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { GorroNavideno, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
 import {
   AlertCircle, ArrowLeft, ArrowRight, BarChart3, Building2, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight,
   ChevronUp, ClipboardList, Download, FileText, ImageDown, Info, Layers, Loader2, MapPin, Search, ShieldCheck, Trash2,
@@ -239,6 +240,7 @@ function hojasDesdeFiltros(f: FilterState, registros: CrimeRecord[]): string[] {
 
 function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
   const { registrosVisibles, filters } = useData();
+  const navidad = useNavidad();
 
   const [e, despachar] = useReducer(reducir, undefined, (): EstadoAsistente => ({
     paso: 0,
@@ -459,6 +461,8 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
           </div>
           <h2 className="mt-1 text-center text-[19px] font-extrabold sm:text-[24px]">Microgerencia y Proyección Delictiva <span className="text-[#9fdc3a]">MEPOY</span></h2>
           <p className="text-center text-[12.5px] text-white/85 sm:text-[13.5px]">Configura tu informe</p>
+          {navidad && <GorroNavideno ancho={26} className="absolute -rotate-[18deg]" style={{ left: 8, top: 4 }} />}
+          {navidad && <div className="absolute bottom-0 left-0 w-full"><GuirnaldaNavidad alto={10} /></div>}
         </div>
 
         {/* PROGRESO */}

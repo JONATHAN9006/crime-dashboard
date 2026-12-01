@@ -11,6 +11,7 @@ import { tieneAcceso } from '../../utils/permisos';
 import { useSesionCuenta } from '../../cuentas/PuertaCuenta';
 import { CalabazaItemActivo, DecoracionHalloween, useTemporadaHalloween } from './TemaHalloween';
 import { SombreroBruja } from '../temporada/DecoracionTemporada';
+import { CoposNieve, EscenaNavidadSidebar, GorroNavideno, useNavidad } from '../temporada/DecoracionNavidad';
 import { useSesionAdmin } from '../../admin/PuertaAdmin';
 import { useContadorCuentas } from '../../pages/AccesosCuentas';
 
@@ -222,6 +223,8 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
   const cerrarSesion = sesionCuenta?.salir ?? sesionAdmin?.salir;
   // Tema de temporada (solo del 15 al 31 de octubre; el 1 de noviembre vuelve solo al normal).
   const halloween = useTemporadaHalloween();
+  // Navidad institucional (1–31 dic 2026, solo administrador): colores en styles/tema-navidad.css.
+  const navidad = useNavidad();
 
   return (
     <>
@@ -235,6 +238,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
           768 px es "relative" (ocupa su ancho real y el resto del dashboard
           se reacomoda en el espacio que queda). */}
       <aside
+        data-sidebar
         className={clsx(
           'fixed inset-y-0 left-0 z-40 flex shrink-0 transform flex-col transition-[width,transform] duration-300 ease-in-out md:relative md:translate-x-0',
           halloween ? 'bg-[linear-gradient(180deg,#0a3d39_0%,#08332f_55%,#062925_100%)]' : 'bg-[#0a3d39]',
@@ -245,7 +249,9 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
         {halloween && <DecoracionHalloween colapsado={colapsado} />}
         {/* ── Encabezado institucional: escudo, nombre del sistema, dependencia y botón contraer ── */}
         <div className={clsx('relative z-10 flex shrink-0 items-center border-b border-white/10', colapsado ? 'justify-center px-2 py-4' : 'gap-3 px-4 py-4')}>
+          {navidad && !colapsado && <CoposNieve posiciones={[{ x: '6px', y: '6px', t: 10 }, { x: '88%', y: '58%', t: 9 }, { x: '72%', y: '4px', t: 8, estrella: true }]} />}
           <div className="group relative shrink-0">
+            {navidad && <GorroNavideno ancho={colapsado ? 22 : 28} className="absolute z-10 -rotate-[20deg]" style={{ left: colapsado ? -7 : -9, top: colapsado ? -6 : -7 }} />}
             {/* Escudo recortado sobre fondo transparente y a mayor resolución
                 (escudo-sidebar.png): ocupa todo el círculo blanco, sin el
                 recuadro blanco pixelado del archivo original. */}
@@ -332,13 +338,14 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
           </span>
         )}
 
+        {navidad && !colapsado && <EscenaNavidadSidebar />}
         {/* ── Pie institucional ── */}
         <div className={clsx('relative z-10 shrink-0 border-t border-white/10', colapsado ? 'flex justify-center px-2 py-3' : 'flex items-center gap-3 px-4 py-3')}>
           <div className="group relative shrink-0">
             <div className={clsx('flex items-center justify-center rounded-full border border-white/25 bg-white/5', colapsado ? 'h-10 w-10' : 'h-12 w-12')}>
               <img src="/assets/icono-analitica.svg" alt="Análisis de datos" className={colapsado ? 'h-7 w-7' : 'h-8 w-8'} />
             </div>
-            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.11.27 · v285" posicion="arriba" />}
+            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.01 · v286" posicion="arriba" />}
           </div>
           {!colapsado && (
             <div className="min-w-0">
@@ -354,7 +361,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
                 </p>
               )}
               <p className="truncate text-[11.5px] text-emerald-100/75">Elaborado por: <span className="font-semibold text-white">Ing. Jonathan Gomez</span></p>
-              <p className="text-[10.5px] text-emerald-100/50">v2026.11.27 · v285</p>
+              <p className="text-[10.5px] text-emerald-100/50">v2026.12.01 · v286</p>
             </div>
           )}
         </div>

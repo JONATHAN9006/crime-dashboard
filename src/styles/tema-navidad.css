@@ -1,0 +1,411 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   TEMA NAVIDEÑO INSTITUCIONAL MEPOY 2026 — estilos centrales.
+
+   Solo actúan cuando <html data-temporada="navidad"> (lo pone App.tsx entre
+   el 1 dic 2026 00:00:00 y el 1 ene 2027 00:00:00, hora de Colombia, y solo
+   en el enlace del administrador). Fuera de ese rango este archivo no
+   cambia NADA. No toca cálculos, datos, filtros ni estructura: solo color.
+
+   Paleta oficial (obligatoria):
+     verde lima #CDFF00 · azul marino #1B234D · azul institucional #002A66
+     gris grafito #53565A · gris claro #C8C8C8 · blanco #FFFFFF
+   Los rojos/verdes semánticos (sube/baja) se conservan.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+html[data-temporada="navidad"] {
+  --color-brand-green: #002A66;
+  --color-brand-green-dark: #1B234D;
+  --color-brand-green-darkest: #1B234D;
+  --color-brand-navy: #1B234D;
+  --color-brand-navy-light: #002A66;
+  --navidad-marino: #1B234D;
+  --navidad-azul: #002A66;
+  --navidad-lima: #CDFF00;
+  --navidad-grafito: #53565A;
+  --navidad-gris: #C8C8C8;
+}
+
+/* Verdes institucionales anteriores → azul institucional · bg */
+html[data-temporada="navidad"] .bg-\[\#0f5f57\],
+html[data-temporada="navidad"] .hover\:bg-\[\#0f5f57\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#0f5f57\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#0f5f57\],
+html[data-temporada="navidad"] .bg-\[\#116762\],
+html[data-temporada="navidad"] .hover\:bg-\[\#116762\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#116762\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#116762\],
+html[data-temporada="navidad"] .bg-\[\#137a6f\],
+html[data-temporada="navidad"] .hover\:bg-\[\#137a6f\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#137a6f\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#137a6f\],
+html[data-temporada="navidad"] .bg-\[\#006F68\],
+html[data-temporada="navidad"] .hover\:bg-\[\#006F68\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#006F68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#006F68\],
+html[data-temporada="navidad"] .bg-\[\#008A63\],
+html[data-temporada="navidad"] .hover\:bg-\[\#008A63\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#008A63\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#008A63\],
+html[data-temporada="navidad"] .bg-\[\#159089\],
+html[data-temporada="navidad"] .hover\:bg-\[\#159089\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#159089\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#159089\],
+html[data-temporada="navidad"] .bg-\[\#0b4a46\],
+html[data-temporada="navidad"] .hover\:bg-\[\#0b4a46\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#0b4a46\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#0b4a46\],
+html[data-temporada="navidad"] .bg-\[\#0f766e\],
+html[data-temporada="navidad"] .hover\:bg-\[\#0f766e\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#0f766e\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#0f766e\],
+html[data-temporada="navidad"] .bg-\[\#1d6f68\],
+html[data-temporada="navidad"] .hover\:bg-\[\#1d6f68\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#1d6f68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#1d6f68\],
+html[data-temporada="navidad"] .bg-\[\#0a3d39\],
+html[data-temporada="navidad"] .hover\:bg-\[\#0a3d39\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#0a3d39\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:bg-\[\#0a3d39\] { background-color: #002A66; }
+
+/* Verdes institucionales anteriores → azul institucional · text */
+html[data-temporada="navidad"] .text-\[\#0f5f57\],
+html[data-temporada="navidad"] .hover\:text-\[\#0f5f57\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#0f5f57\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#0f5f57\],
+html[data-temporada="navidad"] .text-\[\#116762\],
+html[data-temporada="navidad"] .hover\:text-\[\#116762\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#116762\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#116762\],
+html[data-temporada="navidad"] .text-\[\#137a6f\],
+html[data-temporada="navidad"] .hover\:text-\[\#137a6f\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#137a6f\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#137a6f\],
+html[data-temporada="navidad"] .text-\[\#006F68\],
+html[data-temporada="navidad"] .hover\:text-\[\#006F68\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#006F68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#006F68\],
+html[data-temporada="navidad"] .text-\[\#008A63\],
+html[data-temporada="navidad"] .hover\:text-\[\#008A63\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#008A63\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#008A63\],
+html[data-temporada="navidad"] .text-\[\#159089\],
+html[data-temporada="navidad"] .hover\:text-\[\#159089\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#159089\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#159089\],
+html[data-temporada="navidad"] .text-\[\#0b4a46\],
+html[data-temporada="navidad"] .hover\:text-\[\#0b4a46\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#0b4a46\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#0b4a46\],
+html[data-temporada="navidad"] .text-\[\#0f766e\],
+html[data-temporada="navidad"] .hover\:text-\[\#0f766e\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#0f766e\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#0f766e\],
+html[data-temporada="navidad"] .text-\[\#1d6f68\],
+html[data-temporada="navidad"] .hover\:text-\[\#1d6f68\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#1d6f68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#1d6f68\],
+html[data-temporada="navidad"] .text-\[\#0a3d39\],
+html[data-temporada="navidad"] .hover\:text-\[\#0a3d39\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#0a3d39\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:text-\[\#0a3d39\] { color: #002A66; }
+
+/* Verdes institucionales anteriores → azul institucional · border */
+html[data-temporada="navidad"] .border-\[\#0f5f57\],
+html[data-temporada="navidad"] .hover\:border-\[\#0f5f57\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#0f5f57\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#0f5f57\],
+html[data-temporada="navidad"] .border-\[\#116762\],
+html[data-temporada="navidad"] .hover\:border-\[\#116762\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#116762\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#116762\],
+html[data-temporada="navidad"] .border-\[\#137a6f\],
+html[data-temporada="navidad"] .hover\:border-\[\#137a6f\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#137a6f\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#137a6f\],
+html[data-temporada="navidad"] .border-\[\#006F68\],
+html[data-temporada="navidad"] .hover\:border-\[\#006F68\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#006F68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#006F68\],
+html[data-temporada="navidad"] .border-\[\#008A63\],
+html[data-temporada="navidad"] .hover\:border-\[\#008A63\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#008A63\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#008A63\],
+html[data-temporada="navidad"] .border-\[\#159089\],
+html[data-temporada="navidad"] .hover\:border-\[\#159089\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#159089\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#159089\],
+html[data-temporada="navidad"] .border-\[\#0b4a46\],
+html[data-temporada="navidad"] .hover\:border-\[\#0b4a46\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#0b4a46\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#0b4a46\],
+html[data-temporada="navidad"] .border-\[\#0f766e\],
+html[data-temporada="navidad"] .hover\:border-\[\#0f766e\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#0f766e\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#0f766e\],
+html[data-temporada="navidad"] .border-\[\#1d6f68\],
+html[data-temporada="navidad"] .hover\:border-\[\#1d6f68\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#1d6f68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#1d6f68\],
+html[data-temporada="navidad"] .border-\[\#0a3d39\],
+html[data-temporada="navidad"] .hover\:border-\[\#0a3d39\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#0a3d39\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:border-\[\#0a3d39\] { border-color: #002A66; }
+
+/* Verdes institucionales anteriores → azul institucional · ring */
+html[data-temporada="navidad"] .ring-\[\#0f5f57\],
+html[data-temporada="navidad"] .hover\:ring-\[\#0f5f57\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#0f5f57\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#0f5f57\],
+html[data-temporada="navidad"] .ring-\[\#116762\],
+html[data-temporada="navidad"] .hover\:ring-\[\#116762\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#116762\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#116762\],
+html[data-temporada="navidad"] .ring-\[\#137a6f\],
+html[data-temporada="navidad"] .hover\:ring-\[\#137a6f\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#137a6f\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#137a6f\],
+html[data-temporada="navidad"] .ring-\[\#006F68\],
+html[data-temporada="navidad"] .hover\:ring-\[\#006F68\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#006F68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#006F68\],
+html[data-temporada="navidad"] .ring-\[\#008A63\],
+html[data-temporada="navidad"] .hover\:ring-\[\#008A63\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#008A63\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#008A63\],
+html[data-temporada="navidad"] .ring-\[\#159089\],
+html[data-temporada="navidad"] .hover\:ring-\[\#159089\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#159089\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#159089\],
+html[data-temporada="navidad"] .ring-\[\#0b4a46\],
+html[data-temporada="navidad"] .hover\:ring-\[\#0b4a46\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#0b4a46\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#0b4a46\],
+html[data-temporada="navidad"] .ring-\[\#0f766e\],
+html[data-temporada="navidad"] .hover\:ring-\[\#0f766e\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#0f766e\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#0f766e\],
+html[data-temporada="navidad"] .ring-\[\#1d6f68\],
+html[data-temporada="navidad"] .hover\:ring-\[\#1d6f68\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#1d6f68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#1d6f68\],
+html[data-temporada="navidad"] .ring-\[\#0a3d39\],
+html[data-temporada="navidad"] .hover\:ring-\[\#0a3d39\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#0a3d39\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:ring-\[\#0a3d39\] { --tw-ring-color: #002A66; }
+
+/* Verdes institucionales anteriores → azul institucional · fill */
+html[data-temporada="navidad"] .fill-\[\#0f5f57\],
+html[data-temporada="navidad"] .hover\:fill-\[\#0f5f57\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#0f5f57\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#0f5f57\],
+html[data-temporada="navidad"] .fill-\[\#116762\],
+html[data-temporada="navidad"] .hover\:fill-\[\#116762\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#116762\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#116762\],
+html[data-temporada="navidad"] .fill-\[\#137a6f\],
+html[data-temporada="navidad"] .hover\:fill-\[\#137a6f\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#137a6f\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#137a6f\],
+html[data-temporada="navidad"] .fill-\[\#006F68\],
+html[data-temporada="navidad"] .hover\:fill-\[\#006F68\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#006F68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#006F68\],
+html[data-temporada="navidad"] .fill-\[\#008A63\],
+html[data-temporada="navidad"] .hover\:fill-\[\#008A63\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#008A63\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#008A63\],
+html[data-temporada="navidad"] .fill-\[\#159089\],
+html[data-temporada="navidad"] .hover\:fill-\[\#159089\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#159089\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#159089\],
+html[data-temporada="navidad"] .fill-\[\#0b4a46\],
+html[data-temporada="navidad"] .hover\:fill-\[\#0b4a46\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#0b4a46\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#0b4a46\],
+html[data-temporada="navidad"] .fill-\[\#0f766e\],
+html[data-temporada="navidad"] .hover\:fill-\[\#0f766e\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#0f766e\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#0f766e\],
+html[data-temporada="navidad"] .fill-\[\#1d6f68\],
+html[data-temporada="navidad"] .hover\:fill-\[\#1d6f68\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#1d6f68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#1d6f68\],
+html[data-temporada="navidad"] .fill-\[\#0a3d39\],
+html[data-temporada="navidad"] .hover\:fill-\[\#0a3d39\]:hover,
+html[data-temporada="navidad"] .focus\:fill-\[\#0a3d39\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:fill-\[\#0a3d39\] { fill: #002A66; }
+
+/* Verdes institucionales anteriores → azul institucional · stroke */
+html[data-temporada="navidad"] .stroke-\[\#0f5f57\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#0f5f57\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#0f5f57\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#0f5f57\],
+html[data-temporada="navidad"] .stroke-\[\#116762\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#116762\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#116762\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#116762\],
+html[data-temporada="navidad"] .stroke-\[\#137a6f\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#137a6f\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#137a6f\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#137a6f\],
+html[data-temporada="navidad"] .stroke-\[\#006F68\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#006F68\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#006F68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#006F68\],
+html[data-temporada="navidad"] .stroke-\[\#008A63\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#008A63\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#008A63\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#008A63\],
+html[data-temporada="navidad"] .stroke-\[\#159089\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#159089\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#159089\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#159089\],
+html[data-temporada="navidad"] .stroke-\[\#0b4a46\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#0b4a46\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#0b4a46\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#0b4a46\],
+html[data-temporada="navidad"] .stroke-\[\#0f766e\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#0f766e\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#0f766e\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#0f766e\],
+html[data-temporada="navidad"] .stroke-\[\#1d6f68\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#1d6f68\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#1d6f68\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#1d6f68\],
+html[data-temporada="navidad"] .stroke-\[\#0a3d39\],
+html[data-temporada="navidad"] .hover\:stroke-\[\#0a3d39\]:hover,
+html[data-temporada="navidad"] .focus\:stroke-\[\#0a3d39\]:focus,
+html[data-temporada="navidad"] .group:hover .group-hover\:stroke-\[\#0a3d39\] { stroke: #002A66; }
+
+/* Azul oscuro anterior → azul marino · bg */
+html[data-temporada="navidad"] .bg-\[\#10233f\],
+html[data-temporada="navidad"] .hover\:bg-\[\#10233f\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#10233f\]:focus,
+html[data-temporada="navidad"] .bg-\[\#102746\],
+html[data-temporada="navidad"] .hover\:bg-\[\#102746\]:hover,
+html[data-temporada="navidad"] .focus\:bg-\[\#102746\]:focus { background-color: #1B234D; }
+
+/* Azul oscuro anterior → azul marino · text */
+html[data-temporada="navidad"] .text-\[\#10233f\],
+html[data-temporada="navidad"] .hover\:text-\[\#10233f\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#10233f\]:focus,
+html[data-temporada="navidad"] .text-\[\#102746\],
+html[data-temporada="navidad"] .hover\:text-\[\#102746\]:hover,
+html[data-temporada="navidad"] .focus\:text-\[\#102746\]:focus { color: #1B234D; }
+
+/* Azul oscuro anterior → azul marino · border */
+html[data-temporada="navidad"] .border-\[\#10233f\],
+html[data-temporada="navidad"] .hover\:border-\[\#10233f\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#10233f\]:focus,
+html[data-temporada="navidad"] .border-\[\#102746\],
+html[data-temporada="navidad"] .hover\:border-\[\#102746\]:hover,
+html[data-temporada="navidad"] .focus\:border-\[\#102746\]:focus { border-color: #1B234D; }
+
+/* Azul oscuro anterior → azul marino · ring */
+html[data-temporada="navidad"] .ring-\[\#10233f\],
+html[data-temporada="navidad"] .hover\:ring-\[\#10233f\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#10233f\]:focus,
+html[data-temporada="navidad"] .ring-\[\#102746\],
+html[data-temporada="navidad"] .hover\:ring-\[\#102746\]:hover,
+html[data-temporada="navidad"] .focus\:ring-\[\#102746\]:focus { --tw-ring-color: #1B234D; }
+
+/* Tintes verde claro → tinte azul grisáceo · bg */
+html[data-temporada="navidad"] .bg-\[\#e3f2ef\],
+html[data-temporada="navidad"] .hover\:bg-\[\#e3f2ef\]:hover,
+html[data-temporada="navidad"] .bg-\[\#DDF5EC\],
+html[data-temporada="navidad"] .hover\:bg-\[\#DDF5EC\]:hover,
+html[data-temporada="navidad"] .bg-\[\#f1f8f6\],
+html[data-temporada="navidad"] .hover\:bg-\[\#f1f8f6\]:hover,
+html[data-temporada="navidad"] .bg-\[\#eef8f5\],
+html[data-temporada="navidad"] .hover\:bg-\[\#eef8f5\]:hover,
+html[data-temporada="navidad"] .bg-\[\#eaf6f1\],
+html[data-temporada="navidad"] .hover\:bg-\[\#eaf6f1\]:hover,
+html[data-temporada="navidad"] .bg-\[\#e6f4f1\],
+html[data-temporada="navidad"] .hover\:bg-\[\#e6f4f1\]:hover,
+html[data-temporada="navidad"] .bg-\[\#ecf7f4\],
+html[data-temporada="navidad"] .hover\:bg-\[\#ecf7f4\]:hover { background-color: #EDF0F7; }
+
+/* Bordes verde claro → gris claro · border */
+html[data-temporada="navidad"] .border-\[\#cfe8e1\],
+html[data-temporada="navidad"] .border-\[\#bfe3da\],
+html[data-temporada="navidad"] .border-\[\#9fd8cf\] { border-color: #C8C8C8; }
+
+/* Acento turquesa → verde lima · text */
+html[data-temporada="navidad"] .text-\[\#5eead4\] { color: #CDFF00; }
+
+/* Acento turquesa → verde lima · bg */
+html[data-temporada="navidad"] .bg-\[\#5eead4\] { background-color: #CDFF00; }
+
+/* Texto blanco sobre fondo que ahora es lima: azul marino para que se lea */
+html[data-temporada="navidad"] .bg-\[\#5eead4\] { color: #1B234D; }
+
+/* ── Gráficos (SVG de recharts): 2025 azul marino · 2026 verde lima ──
+   Recharts pinta con atributos fill/stroke; el CSS los reemplaza sin tocar
+   escalas, datos ni etiquetas. */
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#159089" i],
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#116762" i] { fill: #CDFF00; stroke: #9cc400; stroke-width: 0.6px; }
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#94a3b8" i],
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#7c3aed" i],
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#10233f" i] { fill: #1B234D; }
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#0b4a46" i],
+html[data-temporada="navidad"] :is(rect, path, circle, polygon)[fill="#0f5f57" i] { fill: #002A66; }
+html[data-temporada="navidad"] :is(path, line, polyline, circle)[stroke="#159089" i],
+html[data-temporada="navidad"] :is(path, line, polyline, circle)[stroke="#116762" i] { stroke: #A8D400; }
+html[data-temporada="navidad"] :is(path, line, polyline, circle)[stroke="#7c3aed" i],
+html[data-temporada="navidad"] :is(path, line, polyline, circle)[stroke="#94a3b8" i]:not(.recharts-cartesian-axis-line):not(.recharts-cartesian-axis-tick-line) { stroke: #1B234D; }
+html[data-temporada="navidad"] :is(path, line, polyline, circle)[stroke="#0b4a46" i] { stroke: #002A66; }
+/* Leyendas pintadas con atributo fill en <text>/<svg> */
+html[data-temporada="navidad"] text[fill="#159089" i], html[data-temporada="navidad"] text[fill="#116762" i] { fill: #002A66; }
+
+/* Barras HTML (listas de aporte y ranking) con color en línea */
+html[data-temporada="navidad"] :is([style*="background-color: rgb(21, 144, 137)"], [style*="background: rgb(21, 144, 137)"]),
+html[data-temporada="navidad"] :is([style*="background-color: rgb(17, 103, 98)"], [style*="background: rgb(17, 103, 98)"]) { background: #CDFF00 !important; }
+html[data-temporada="navidad"] [style*="background: rgb(148, 163, 184)"] { background: #1B234D !important; }
+html[data-temporada="navidad"] [style*="background: rgb(11, 74, 70)"] { background: #002A66 !important; }
+html[data-temporada="navidad"] [style*="background-color: rgb(148, 163, 184)"] { background-color: #1B234D !important; }
+html[data-temporada="navidad"] [style*="background-color: rgb(11, 74, 70)"] { background-color: #002A66 !important; }
+
+/* ── Tablas: encabezado azul marino, filas alternas blanco/gris, totales azul ── */
+html[data-temporada="navidad"] main table thead tr:not([class*="bg-"]) > th:not([class*="bg-"]):not([style*="background"]) { background-color: #1B234D; color: #fff; }
+html[data-temporada="navidad"] main table tbody tr:nth-child(even):not([class*="bg-"]):not([style*="background"]) { background-color: #F4F5F7; }
+html[data-temporada="navidad"] main table tfoot tr:not([style*="background"]) > :is(td, th):not([style*="background"]) { background-color: #002A66; color: #fff; }
+
+/* ── Botones: jerarquía uniforme ── */
+html[data-temporada="navidad"] button.bg-brand-green, html[data-temporada="navidad"] button.bg-\[\#116762\], html[data-temporada="navidad"] button.bg-\[\#0f5f57\] { background-color: #002A66; color: #fff; }
+html[data-temporada="navidad"] button.bg-brand-green:hover, html[data-temporada="navidad"] button.bg-\[\#116762\]:hover, html[data-temporada="navidad"] button.bg-\[\#0f5f57\]:hover { background-color: #1B234D; }
+html[data-temporada="navidad"] :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #002A66; outline-offset: 2px; }
+html[data-temporada="navidad"] button:disabled { opacity: 0.5; }
+/* Acción destacada: verde lima con texto azul marino (marcar con data-accion="destacada") */
+html[data-temporada="navidad"] [data-accion="destacada"] { background-color: #CDFF00 !important; color: #1B234D !important; border-color: #A8D400 !important; }
+html[data-temporada="navidad"] [data-accion="destacada"]:hover { background-color: #B8E600 !important; }
+
+/* ── Menú lateral ── */
+html[data-temporada="navidad"] aside[data-sidebar] { background: linear-gradient(180deg, #1F2858 0%, #1B234D 45%, #161C3E 100%) !important; }
+html[data-temporada="navidad"] aside[data-sidebar] [aria-label]:is(button)[class*="bg-\[\#1d6f68\]"] { background-color: #CDFF00; color: #1B234D; text-shadow: none; box-shadow: 0 2px 10px rgba(205,255,0,0.28); }
+html[data-temporada="navidad"] aside[data-sidebar] [class*="bg-\[\#1d6f68\]"] > span.bg-\[\#5eead4\] { background-color: #002A66; }
+html[data-temporada="navidad"] aside[data-sidebar] :is(.text-emerald-100\/55, .text-emerald-100\/75, .text-emerald-100\/50, .text-emerald-100\/70) { color: rgba(255,255,255,0.7); }
+html[data-temporada="navidad"] aside[data-sidebar] .bg-emerald-100\/30 { background-color: rgba(205,255,0,0.45); }
+html[data-temporada="navidad"] aside[data-sidebar] .text-\[\#5eead4\] { color: #CDFF00; }
+html[data-temporada="navidad"] aside[data-sidebar] .border-\[\#0a3d39\] { border-color: #1B234D; }
+html[data-temporada="navidad"] aside[data-sidebar] .text-\[\#0a3d39\] { color: #1B234D; }
+html[data-temporada="navidad"] aside[data-sidebar] .bg-\[\#0a3d39\]\/60 { background-color: rgba(0,42,102,0.55); }
+
+/* ── Encabezado superior ── */
+html[data-temporada="navidad"] header[data-header-principal] { background-color: #1B234D; border-bottom-color: #002A66; color: #fff; }
+html[data-temporada="navidad"] header[data-header-principal] :is(.text-slate-500, .text-slate-400) { color: #C8C8C8; }
+html[data-temporada="navidad"] header[data-header-principal] button.border-slate-300 { border-color: rgba(255,255,255,0.45); color: #fff; background-color: transparent; }
+html[data-temporada="navidad"] header[data-header-principal] button.border-slate-300:hover { background-color: rgba(255,255,255,0.1); }
+html[data-temporada="navidad"] header[data-header-principal] button.bg-brand-green { background-color: #CDFF00; color: #1B234D; }
+html[data-temporada="navidad"] header[data-header-principal] button.bg-brand-green:hover { background-color: #B8E600; }
+html[data-temporada="navidad"] header[data-header-principal] .text-slate-800 { color: #fff; }
+
+/* ── Decoración: nunca recibe clics, nunca sale en descargas ── */
+.decoracion-navidad { pointer-events: none; user-select: none; }
+@keyframes navidad-luz { 0%, 100% { opacity: 0.55 } 50% { opacity: 1 } }
+.navidad-luz { animation: navidad-luz 3.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .navidad-luz { animation: none; opacity: 0.85; } }
+
+/* ── Encabezados con degradado verde (asistente y modales) → marino/azul ── */
+html[data-temporada="navidad"] :is(.from-\[\#0a3a2c\], .from-\[\#116762\], .from-\[\#0f5f57\], .from-\[\#10233f\]) { background-image: linear-gradient(90deg, #1B234D, #002A66 55%, #1B234D) !important; }
+html[data-temporada="navidad"] .text-\[\#9fdc3a\] { color: #CDFF00; }
+html[data-temporada="navidad"] .ring-\[\#9fdc3a\]\/50 { --tw-ring-color: rgba(205,255,0,0.5); }

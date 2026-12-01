@@ -20,6 +20,7 @@ import { CalidadDatos } from './pages/CalidadDatos';
 import { ProductosEsperados } from './pages/ProductosEsperados';
 import { AgenteIAFlotante } from './components/analitica/AgenteIAFlotante';
 import { obtenerModoAcceso, rutaValida } from './utils/modoAcceso';
+import { useTemporada } from './config/temporadas';
 import { DASHBOARD_ACCESS } from './config/dashboardAccess';
 import { AccesosCuentas } from './pages/AccesosCuentas';
 import { PlanCandado2026 } from './pages/PlanCandado2026';
@@ -147,6 +148,14 @@ export default function App() {
 
 function AppEnlaceValido() {
   const modoAcceso = obtenerModoAcceso();
+  // Tema de temporada por fecha (p. ej. Navidad, solo administrador): se marca
+  // en <html data-temporada> y los estilos centrales (styles/tema-navidad.css)
+  // hacen el resto. Fuera de la vigencia el atributo no existe.
+  const temporada = useTemporada();
+  useEffect(() => {
+    const raiz = document.documentElement;
+    if (temporada) raiz.setAttribute('data-temporada', temporada); else raiz.removeAttribute('data-temporada');
+  }, [temporada]);
   const accesoAnalistaIA = !modoAcceso || DASHBOARD_ACCESS[modoAcceso].analistaIA;
   // Capas geográficas compartidas (shapefiles que cargaron otros equipos):
   // se traen al abrir el dashboard, en segundo plano, para que el mapa y

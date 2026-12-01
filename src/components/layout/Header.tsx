@@ -7,11 +7,13 @@ import { useData } from '../../context/DataContext';
 import { formatFecha, formatFechaHora, formatNumero } from '../../utils/aggregations';
 import { UpdateDataModal } from '../upload/UpdateDataModal';
 import { esSoloConsulta, puedeDescargar } from '../../utils/permisos';
+import { CoposNieve, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
 
 export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
   const { records, meta, filteredRecords, recordsBase, filters, backendUrl, remoteStatus, remoteError, remoteMeta, sincronizar, actualizacionDisponible, descartarAvisoActualizacion } = useData();
   const [modalAbierto, setModalAbierto] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
+  const navidad = useNavidad();
   const soloLectura = esSoloConsulta();
   const descargas = puedeDescargar();
   // Microgerencia (antes en «Filtros de análisis»): mismo acceso de siempre.
@@ -41,7 +43,7 @@ export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
           </button>
         </div>
       )}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <header data-header-principal className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Abrir menú" className="text-slate-500 md:hidden" onClick={onAbrirMenu}><Menu size={22} /></button>
@@ -100,6 +102,12 @@ export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
             )}
           </div>
         </div>
+        {navidad && (
+          <>
+            <CoposNieve posiciones={[{ x: '38%', y: '8px', t: 11 }, { x: '52%', y: '30px', t: 8, estrella: true }, { x: '61%', y: '6px', t: 9 }]} />
+            <GuirnaldaNavidad alto={16} conMono />
+          </>
+        )}
       </header>
       {mostrarMicrogerencia && <AsistenteMicrogerencia onCerrar={() => setMostrarMicrogerencia(false)} />}
       <UpdateDataModal abierto={modalAbierto} onCerrar={() => setModalAbierto(false)} />

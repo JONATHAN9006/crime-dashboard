@@ -1,3 +1,4 @@
+import { obtenerModoAcceso } from '../utils/modoAcceso';
 import { useEffect, useState } from 'react';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -12,7 +13,7 @@ import { useEffect, useState } from 'react';
 // ?tema=normal (apagar) en la dirección. Solo dura mientras esté en la URL.
 // ──────────────────────────────────────────────────────────────────────────
 
-export type TemporadaId = 'halloween';
+export type TemporadaId = 'halloween' | 'navidad';
 
 export interface Temporada {
   id: TemporadaId;
@@ -21,10 +22,27 @@ export interface Temporada {
   /** Último día activo (inclusivo). Al día siguiente a las 00:00 vuelve a normal. */
   fin: { mes: number; dia: number };
   zona: string;
+  /**
+   * Vigencia EXACTA por instante (opcional): activo si desde <= ahora < hasta.
+   * Si existe, reemplaza a inicio/fin (que entonces solo documentan el rango).
+   */
+  instante?: { desde: number; hasta: number };
+  /** Solo en el enlace del administrador («/»): interno y piloto se ven normales. */
+  soloAdmin?: boolean;
 }
+
+/** Instante de una fecha y hora de Colombia (UTC−5, sin horario de verano). */
+const horaColombia = (anio: number, mes: number, dia: number, h = 0, m = 0, sg = 0) => Date.UTC(anio, mes - 1, dia, h + 5, m, sg);
 
 export const TEMPORADAS: Temporada[] = [
   { id: 'halloween', inicio: { mes: 10, dia: 1 }, fin: { mes: 10, dia: 31 }, zona: 'America/Bogota' },
+  // Navidad institucional MEPOY 2026: desde el 1 dic 2026 00:00:00 hasta el
+  // 31 dic 2026 23:59:59 (hora de Colombia). El 1 ene 2027 00:00:00 vuelve solo
+  // al diseño normal. Solo el administrador; /interno y /piloto no cambian.
+  {
+    id: 'navidad', inicio: { mes: 12, dia: 1 }, fin: { mes: 12, dia: 31 }, zona: 'America/Bogota', soloAdmin: true,
+    instante: { desde: horaColombia(2026, 12, 1), hasta: horaColombia(2027, 1, 1) },
+  },
 ];
 
 /** Mes y día de una fecha en la zona horaria indicada. */
@@ -37,6 +55,7 @@ export function fechaEnZona(fecha: Date, zona: string): { mes: number; dia: numb
 }
 
 function enRango(t: Temporada, fecha: Date): boolean {
+  if (t.instante) { const v = fecha.getTime(); return v >= t.instante.desde && v < t.instante.hasta; }
   const { mes, dia } = fechaEnZona(fecha, t.zona);
   const v = mes * 100 + dia;
   const a = t.inicio.mes * 100 + t.inicio.dia;
@@ -57,21 +76,55 @@ function temporadaForzada(): TemporadaId | 'normal' | null {
  * Temporada activa para una fecha (función pura respecto a la fecha: se
  * puede probar con cualquier día sin tocar el reloj del sistema).
  */
-export function temporadaActiva(fecha: Date = new Date(), usarUrl = true): TemporadaId | null {
+/** ¿Enlace del administrador? (no /interno ni /piloto). */
+function esEnlaceAdmin(): boolean {
+  try { return obtenerModoAcceso() === null; } catch { return true; }
+}
+
+export function temporadaActiva(fecha: Date = new Date(), usarUrl = true, esAdmin = esEnlaceAdmin()): TemporadaId | null {
   if (usarUrl) {
     const f = temporadaForzada();
     if (f === 'normal') return null;
-    if (f) return f;
+    if (f && (esAdmin || !TEMPORADAS.find((t) => t.id === f)?.soloAdmin)) return f;
   }
-  return TEMPORADAS.find((t) => enRango(t, fecha))?.id ?? null;
+  return TEMPORADAS.find((t) => (!t.soloAdmin || esAdmin) && enRango(t, fecha))?.id ?? null;
 }
 
-/** Revisa cada minuto: si la pantalla queda abierta, el 1 de noviembre a las 00:00 vuelve a normal. */
+/** Próximo instante en que cambia alguna temporada con vigencia exacta (o null). */
+function proximoCambio(ahora: number): number | null {
+  const marcas = TEMPORADAS.flatMap((t) => (t.instante ? [t.instante.desde, t.instante.hasta] : [])).filter((x) => x > ahora);
+  return marcas.length ? Math.min(...marcas) : null;
+}
+
+/**
+ * Temporada activa. Se calcula al cargar; si la pantalla queda abierta se
+ * vuelve a calcular cada minuto, al volver a la pestaña y justo en el
+ * instante del cambio (p. ej. 1 dic 00:00:00 o 1 ene 00:00:00). Nada de esto
+ * es necesario para que funcione: al abrir siempre se calcula con la fecha.
+ */
 export function useTemporada(): TemporadaId | null {
   const [activa, setActiva] = useState<TemporadaId | null>(() => temporadaActiva());
   useEffect(() => {
-    const id = window.setInterval(() => setActiva(temporadaActiva()), 60 * 1000);
-    return () => window.clearInterval(id);
+    const revisar = () => setActiva(temporadaActiva());
+    const id = window.setInterval(revisar, 60 * 1000);
+    const cambio = proximoCambio(Date.now());
+    // setTimeout admite hasta ~24,8 días; más allá, el intervalo de cada minuto lo cubre.
+    const espera = cambio !== null ? cambio - Date.now() + 50 : null;
+    const t = espera !== null && espera < 2 ** 31 - 1 ? window.setTimeout(revisar, espera) : undefined;
+    const alVolver = () => { if (document.visibilityState === 'visible') revisar(); };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', revisar);
+    return () => { window.clearInterval(id); if (t) window.clearTimeout(t); document.removeEventListener('visibilitychange', alVolver); window.removeEventListener('focus', revisar); };
   }, []);
   return activa;
+}
+
+/** Temporadas que tienen banner y adornos propios en los módulos (Halloween). */
+export function useTemporadaConBanner(): 'halloween' | null {
+  return useTemporada() === 'halloween' ? 'halloween' : null;
+}
+
+/** ¿Tema navideño aplicado ahora mismo? (lo marca <html data-temporada>). */
+export function esNavidadActiva(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-temporada') === 'navidad';
 }

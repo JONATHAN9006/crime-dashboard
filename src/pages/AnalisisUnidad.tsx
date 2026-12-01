@@ -1,6 +1,6 @@
 import { BannerTemporada, TelaranaEsquina } from '../components/temporada/DecoracionTemporada';
 import { esZonaSinCuadrante } from '../utils/zonasAtencion';
-import { useTemporada } from '../config/temporadas';
+import { useTemporadaConBanner } from '../config/temporadas';
 import { contarOperatividad } from '../utils/operatividadConteo';
 import { useMemo, useState } from 'react';
 import { useData } from '../context/DataContext';
@@ -42,7 +42,7 @@ const etiquetaHora = (h: string) => `${h.padStart(2, '0')}:00 – ${h.padStart(2
 
 export function AnalisisUnidad() {
   const { records, filteredRecords, recordsBase, filters, setFilters, meta, drillDown, filteredOperatividadRecords, periodos } = useData();
-  const temporada = useTemporada();
+  const temporada = useTemporadaConBanner();
   const modoAcceso = obtenerModoAcceso();
   const accesoTendenciaMensual = !modoAcceso || DASHBOARD_ACCESS[modoAcceso].tendenciaMensual;
   const accesoTendenciaDiaria = !modoAcceso || DASHBOARD_ACCESS[modoAcceso].tendenciaDiaria;
