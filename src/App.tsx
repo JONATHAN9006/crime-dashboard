@@ -107,11 +107,11 @@ function Shell() {
   const cambiarPagina = (p: PaginaId) => setPagina(paginaPermitida(p) ? p : 'resumen');
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div data-app-shell className="flex h-screen overflow-hidden bg-slate-50">
       <Sidebar activo={paginaSegura} onCambiar={cambiarPagina} abierto={menuAbierto} onCerrar={() => setMenuAbierto(false)} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-columna-principal className="flex min-w-0 flex-1 flex-col">
         <Header onAbrirMenu={() => setMenuAbierto(true)} />
-        <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-6">
+        <main data-contenido-principal className="flex-1 overflow-y-auto px-4 py-5 lg:px-6">
           {loading && (
             <CargandoInformacion />
           )}

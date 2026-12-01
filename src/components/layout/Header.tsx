@@ -7,7 +7,7 @@ import { useData } from '../../context/DataContext';
 import { formatFecha, formatFechaHora, formatNumero } from '../../utils/aggregations';
 import { UpdateDataModal } from '../upload/UpdateDataModal';
 import { esSoloConsulta, puedeDescargar } from '../../utils/permisos';
-import { CoposNieve, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
+import { CoposNieve, EscenaEncabezadoNavidad, GuirnaldaEncabezado, useNavidad } from '../temporada/DecoracionNavidad';
 
 export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
   const { records, meta, filteredRecords, recordsBase, filters, backendUrl, remoteStatus, remoteError, remoteMeta, sincronizar, actualizacionDisponible, descartarAvisoActualizacion } = useData();
@@ -71,6 +71,7 @@ export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
               )}
             </div>
           </div>
+          {navidad && <EscenaEncabezadoNavidad />}
           <div className="flex items-center gap-2">
             {!soloLectura && backendUrl && (
               <button
@@ -104,8 +105,8 @@ export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
         </div>
         {navidad && (
           <>
-            <CoposNieve posiciones={[{ x: '38%', y: '8px', t: 11 }, { x: '52%', y: '30px', t: 8, estrella: true }, { x: '61%', y: '6px', t: 9 }]} />
-            <GuirnaldaNavidad alto={16} conMono />
+            <CoposNieve posiciones={[{ x: '33%', y: '6px', t: 10 }, { x: '41%', y: '30px', t: 8, estrella: true }, { x: '47%', y: '10px', t: 9 }]} />
+            <GuirnaldaEncabezado />
           </>
         )}
       </header>

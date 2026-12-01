@@ -409,3 +409,24 @@ html[data-temporada="navidad"] header[data-header-principal] .text-slate-800 { c
 html[data-temporada="navidad"] :is(.from-\[\#0a3a2c\], .from-\[\#116762\], .from-\[\#0f5f57\], .from-\[\#10233f\]) { background-image: linear-gradient(90deg, #1B234D, #002A66 55%, #1B234D) !important; }
 html[data-temporada="navidad"] .text-\[\#9fdc3a\] { color: #CDFF00; }
 html[data-temporada="navidad"] .ring-\[\#9fdc3a\]\/50 { --tw-ring-color: rgba(205,255,0,0.5); }
+
+/* ── Referencia navideña: línea lateral verde lima del menú ── */
+
+/* El encabezado fijo queda debajo del banner navideño, compacto */
+html[data-temporada="navidad"] header[data-header-principal] { border-bottom-color: rgba(205,255,0,0.35); }
+
+/* ── Marco de la referencia: fondo azul marino y contenido en panel redondeado ── */
+html[data-temporada="navidad"] [data-app-shell],
+html[data-temporada="navidad"] [data-columna-principal] { background-color: #0b1d48; }
+html[data-temporada="navidad"] main[data-contenido-principal] { background-color: #f4f6f8; margin: 10px 10px 10px 6px; border-radius: 18px; box-shadow: 0 0 0 1px rgba(255,255,255,0.10), 0 10px 30px rgba(0,0,0,0.25); }
+html[data-temporada="navidad"] header[data-header-principal] { background: linear-gradient(90deg, #13285f 0%, #0d2252 55%, #13285f 100%); border-bottom: 0; backdrop-filter: none; }
+@media (max-width: 767px) { html[data-temporada="navidad"] main[data-contenido-principal] { margin: 8px 6px 6px; } }
+
+/* ── Inicio de sesión (Navidad) ── */
+html[data-temporada="navidad"] [data-panel-ingreso] { background: linear-gradient(150deg,#0a2a66 0%,#0b2f73 40%,#0a2560 70%,#071b4a 100%); }
+@media (min-width: 1024px) { html[data-temporada="navidad"] [data-panel-ingreso] { background: none; } }
+html[data-temporada="navidad"] [data-aviso-ingreso] { background-color: #e7f0fc; }
+html[data-temporada="navidad"] [data-pantalla-ingreso] .text-\[\#2dd4bf\] { color: #22d3ee; }
+html[data-temporada="navidad"] [data-pantalla-ingreso] .text-\[\#5eead4\] { color: #22d3ee; }
+html[data-temporada="navidad"] [data-pantalla-ingreso] .text-\[\#a7f3d0\] { color: #a5f3fc; }
+html[data-temporada="navidad"] header[data-header-principal] button { white-space: nowrap; }
