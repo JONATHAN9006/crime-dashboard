@@ -11,7 +11,7 @@ import { tieneAcceso } from '../../utils/permisos';
 import { useSesionCuenta } from '../../cuentas/PuertaCuenta';
 import { CalabazaItemActivo, DecoracionHalloween, useTemporadaHalloween } from './TemaHalloween';
 import { SombreroBruja } from '../temporada/DecoracionTemporada';
-import { ArbolNavidadSidebar, CabeceraNavidadSidebar, GorroNavideno, useNavidad } from '../temporada/DecoracionNavidad';
+import { CoposNieve, EscenaNavidadSidebar, GorroNavideno, useNavidad } from '../temporada/DecoracionNavidad';
 import { useSesionAdmin } from '../../admin/PuertaAdmin';
 import { useContadorCuentas } from '../../pages/AccesosCuentas';
 
@@ -247,44 +247,32 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
         )}
       >
         {halloween && <DecoracionHalloween colapsado={colapsado} />}
-        {navidad && !colapsado ? (
-          // Navidad (1–31 dic 2026): cabecera de la referencia — árboles nevados,
-          // escudo ORIGINAL con gorro y nombre del sistema. Mismos botones.
-          <div className="relative z-10 shrink-0 border-b border-white/10" data-cabecera-sidebar-navidad>
-            <CabeceraNavidadSidebar />
-            <div className="-mt-1 px-3 pb-3 text-center" style={{ fontFamily: "'Roboto Condensed Variable', 'Roboto Condensed', 'Arial Narrow', sans-serif" }}>
-              <p className="text-[27px] font-extrabold leading-none tracking-[0.02em] text-white [text-shadow:0_2px_6px_rgba(4,14,40,0.85)]">S2IP <span className="text-[#CDFF00]">–</span> MEPOY</p>
-              <p className="mt-1 text-[14px] leading-tight text-white/90">Sistema Integral de Información Policial</p>
+        {/* ── Encabezado institucional: escudo, nombre del sistema, dependencia y botón contraer ── */}
+        <div className={clsx('relative z-10 flex shrink-0 items-center border-b border-white/10', colapsado ? 'justify-center px-2 py-4' : 'gap-3 px-4 py-4')}>
+          {navidad && !colapsado && <CoposNieve posiciones={[{ x: '6px', y: '6px', t: 10 }, { x: '88%', y: '58%', t: 9 }, { x: '72%', y: '4px', t: 8, estrella: true }]} />}
+          <div className="group relative shrink-0">
+            {navidad && <GorroNavideno ancho={colapsado ? 22 : 28} className="absolute z-10 -rotate-[20deg]" style={{ left: colapsado ? -7 : -9, top: colapsado ? -6 : -7 }} />}
+            {/* Escudo recortado sobre fondo transparente y a mayor resolución
+                (escudo-sidebar.png): ocupa todo el círculo blanco, sin el
+                recuadro blanco pixelado del archivo original. */}
+            <div className={clsx('flex items-center justify-center rounded-full bg-white p-[2px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] ring-2 ring-white/20', colapsado ? 'h-10 w-10' : 'h-[50px] w-[50px]')}>
+              <img src="/assets/escudo-sidebar.png" alt="Escudo Policía Nacional" className="h-full w-full object-contain" draggable={false} />
             </div>
-            <button aria-label="Cerrar menú" className="absolute right-2 top-2 rounded-full bg-black/25 p-1 text-white/80 hover:text-white md:hidden" onClick={onCerrar}>
+            {colapsado && <TooltipLateral texto="Sistema Integral de Información Policial — MEPOY" />}
+          </div>
+          {!colapsado && (
+            <div className="min-w-0 flex-1">
+              <p className="text-[11.5px] font-extrabold uppercase leading-[1.25] tracking-[0.02em] text-white">Sistema Integral de Información Policial</p>
+              <p className="mt-0.5 truncate text-[13px] font-extrabold tracking-[0.04em] text-white">— MEPOY <span className="text-[11.5px] font-medium tracking-normal text-emerald-100/75">· Popayán</span></p>
+            </div>
+          )}
+          {!colapsado && (
+            <button aria-label="Cerrar menú" className="text-emerald-100/70 hover:text-white md:hidden" onClick={onCerrar}>
               <X size={20} />
             </button>
-          </div>
-        ) : (
-          <div className={clsx('relative z-10 flex shrink-0 items-center border-b border-white/10', colapsado ? 'justify-center px-2 py-4' : 'gap-3 px-4 py-4')}>
-            <div className="group relative shrink-0">
-              {navidad && <GorroNavideno ancho={colapsado ? 22 : 28} className="absolute z-10 -rotate-[20deg]" style={{ left: colapsado ? -7 : -9, top: colapsado ? -6 : -7 }} />}
-              {/* Escudo recortado sobre fondo transparente y a mayor resolución
-                  (escudo-sidebar.png): ocupa todo el círculo blanco, sin el
-                  recuadro blanco pixelado del archivo original. */}
-              <div className={clsx('flex items-center justify-center rounded-full bg-white p-[2px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] ring-2 ring-white/20', colapsado ? 'h-10 w-10' : 'h-[50px] w-[50px]')}>
-                <img src="/assets/escudo-sidebar.png" alt="Escudo Policía Nacional" className="h-full w-full object-contain" draggable={false} />
-              </div>
-              {colapsado && <TooltipLateral texto="Sistema Integral de Información Policial — MEPOY" />}
-            </div>
-            {!colapsado && (
-              <div className="min-w-0 flex-1">
-                <p className="text-[11.5px] font-extrabold uppercase leading-[1.25] tracking-[0.02em] text-white">Sistema Integral de Información Policial</p>
-                <p className="mt-0.5 truncate text-[13px] font-extrabold tracking-[0.04em] text-white">— MEPOY <span className="text-[11.5px] font-medium tracking-normal text-emerald-100/75">· Popayán</span></p>
-              </div>
-            )}
-            {!colapsado && (
-              <button aria-label="Cerrar menú" className="text-emerald-100/70 hover:text-white md:hidden" onClick={onCerrar}>
-                <X size={20} />
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
+
         {/* Botón contraer / expandir: montado SOBRE la línea del borde derecho
             del menú (mitad adentro, mitad afuera), a la altura del escudo —
             el mismo botón y en el mismo lugar con el menú abierto o contraído. */}
@@ -350,14 +338,14 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
           </span>
         )}
 
-        {navidad && !colapsado && <ArbolNavidadSidebar />}
+        {navidad && !colapsado && <EscenaNavidadSidebar />}
         {/* ── Pie institucional ── */}
         <div className={clsx('relative z-10 shrink-0 border-t border-white/10', colapsado ? 'flex justify-center px-2 py-3' : 'flex items-center gap-3 px-4 py-3')}>
           <div className="group relative shrink-0">
             <div className={clsx('flex items-center justify-center rounded-full border border-white/25 bg-white/5', colapsado ? 'h-10 w-10' : 'h-12 w-12')}>
               <img src="/assets/icono-analitica.svg" alt="Análisis de datos" className={colapsado ? 'h-7 w-7' : 'h-8 w-8'} />
             </div>
-            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.01 · v287" posicion="arriba" />}
+            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.01 · v286" posicion="arriba" />}
           </div>
           {!colapsado && (
             <div className="min-w-0">
@@ -373,7 +361,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
                 </p>
               )}
               <p className="truncate text-[11.5px] text-emerald-100/75">Elaborado por: <span className="font-semibold text-white">Ing. Jonathan Gomez</span></p>
-              <p className="text-[10.5px] text-emerald-100/50">v2026.12.01 · v287</p>
+              <p className="text-[10.5px] text-emerald-100/50">v2026.12.01 · v286</p>
             </div>
           )}
         </div>

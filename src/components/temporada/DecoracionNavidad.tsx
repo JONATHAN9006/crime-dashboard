@@ -52,26 +52,14 @@ export function GuirnaldaNavidad({ alto = 18, className = '', conMono = false, e
   );
 }
 
-/** Gorro navideño (rojo, borde de piel y pompón): se superpone al escudo SIN modificar el archivo original. */
+/** Gorro navideño pequeño: se superpone al escudo SIN modificar el archivo original. */
 export function GorroNavideno({ ancho = 30, className = '', style, exportable = false }: { ancho?: number; className?: string; style?: React.CSSProperties; exportable?: boolean }) {
-  const id = `gorro-${Math.round(ancho)}`;
   return (
-    <svg {...(exportable ? decorativoExportable : decorativo)} viewBox="0 0 120 92" width={ancho} height={(ancho * 92) / 120} className={`decoracion-navidad ${className}`} style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.35))', ...style }}>
-      <defs>
-        <linearGradient id={`${id}-r`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ef3b4c" /><stop offset="0.55" stopColor="#c8102e" /><stop offset="1" stopColor="#8f0a1f" /></linearGradient>
-        <linearGradient id={`${id}-b`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#d9dee6" /></linearGradient>
-      </defs>
-      {/* cuerpo */}
-      <path d="M22 66C24 36 46 14 74 12c20-1 34 12 36 34l2 20Z" fill={`url(#${id}-r)`} />
-      {/* punta caída hacia la izquierda */}
-      <path d="M58 14C40 12 24 20 15 36l9 6c7-12 19-18 34-18Z" fill="#a50d25" />
-      <path d="M74 12c-10 6-18 18-22 34" stroke="#ff6b78" strokeWidth="3" fill="none" opacity="0.35" strokeLinecap="round" />
-      {/* borde de piel */}
-      <path d="M14 70C40 54 82 48 114 58" stroke={`url(#${id}-b)`} strokeWidth="17" fill="none" strokeLinecap="round" />
-      <path d="M18 74C42 61 80 55 110 63" stroke="#c7ccd6" strokeWidth="2" fill="none" opacity="0.6" strokeLinecap="round" />
-      {/* pompón */}
-      <circle cx="15" cy="42" r="11" fill={`url(#${id}-b)`} />
-      <circle cx="12" cy="39" r="4" fill="#fff" opacity="0.9" />
+    <svg {...(exportable ? decorativoExportable : decorativo)} viewBox="0 0 48 40" width={ancho} height={(ancho * 40) / 48} className={`decoracion-navidad ${className}`} style={style}>
+      <path d="M6 30C9 16 20 5 34 6c5 .4 8 3 9 7l-6-2c-3 0-5 2-6 5l-3 14Z" fill="#c8102e" />
+      <path d="M28 30 31 16c1-3 3-5 6-5l6 2c-2-1-5 0-6 2l-2 15Z" fill="#9e0d24" />
+      <rect x="3" y="27" width="31" height="9" rx="4.5" fill="#f8fafc" />
+      <circle cx="44" cy="15" r="4.2" fill="#f8fafc" />
     </svg>
   );
 }
@@ -119,96 +107,3 @@ export function EscenaNavidadSidebar() {
     </div>
   );
 }
-
-// ── Recursos gráficos tomados de la imagen de referencia institucional ──
-const IMG = '/assets/navidad';
-
-/** Guirnalda de pino con luces cálidas, carámbanos y moño verde lima (imagen). */
-export function GuirnaldaImagen({ alto = 40, className = '' }: { alto?: number; className?: string }) {
-  return (
-    <div
-      {...decorativo}
-      className={`decoracion-navidad w-full ${className}`}
-      data-guirnalda-navidad
-      style={{ height: alto, backgroundImage: `url(${IMG}/guirnalda.webp)`, backgroundRepeat: 'repeat-x', backgroundPosition: 'center top', backgroundSize: `auto ${alto}px` }}
-    />
-  );
-}
-
-/** Pie del menú: árbol iluminado, regalos, nieve y un muñeco de nieve (imágenes). */
-export function ArbolNavidadSidebar() {
-  return (
-    <div {...decorativo} className="decoracion-navidad relative shrink-0 overflow-hidden [@media(max-height:899px)]:hidden" data-escena-navidad="1">
-      <img src={`${IMG}/arbol-sidebar.webp`} alt="" draggable={false} className="mx-auto block h-[190px] w-auto max-w-full [@media(min-height:1050px)]:h-[240px]" />
-      <img src={`${IMG}/muneco-pequeno.webp`} alt="" draggable={false} className="absolute bottom-1 right-2 h-auto w-[44px]" />
-    </div>
-  );
-}
-
-/** Cabecera navideña del menú: árboles nevados, escudo ORIGINAL con gorro y nombre del sistema. */
-export function CabeceraNavidadSidebar() {
-  // Recorte de la referencia a 260 px de ancho (escala 1,092): el escudo ORIGINAL
-  // va donde estaba el dibujado y el gorro encima. En pantallas bajas se sube un poco.
-  return (
-    <div className="relative h-[196px] shrink-0 overflow-hidden [background-position:0_0] [@media(max-height:860px)]:h-[160px] [@media(max-height:860px)]:[background-position:0_-18px]" data-cabecera-navidad style={{ backgroundImage: `url(${IMG}/cabecera-sidebar.webp)`, backgroundSize: '260px auto', backgroundRepeat: 'no-repeat', backgroundColor: '#09214e' }}>
-      <span className="absolute left-[100px] top-[38px] flex h-[128px] w-[128px] items-center justify-center rounded-full bg-white p-[3px] shadow-[0_3px_10px_rgba(0,0,0,0.45)] ring-2 ring-white/30 [@media(max-height:860px)]:top-[20px]">
-        <img src="/assets/escudo-sidebar.png" alt="Escudo Policía Nacional" className="h-full w-full object-contain" draggable={false} />
-      </span>
-      <GorroNavideno ancho={98} className="absolute left-[68px] top-[10px] -rotate-[14deg] [@media(max-height:860px)]:top-[-8px]" />
-    </div>
-  );
-}
-
-/** Banner navideño del encabezado (reproduce la referencia). Solo decoración + datos ya visibles en el dashboard. */
-export function BannerNavidad({ periodo, corte, cobertura, fuente }: { periodo: string; corte: string; cobertura: string; fuente: string }) {
-  const item = 'flex items-center gap-2 whitespace-nowrap';
-  return (
-    <section
-      data-banner-navidad
-      className="relative overflow-hidden text-white"
-      style={{ background: 'radial-gradient(120% 140% at 72% 0%, #12357a 0%, #0b234c 42%, #071a3f 100%)', fontFamily: "'Roboto Condensed Variable', 'Roboto Condensed', 'Arial Narrow', sans-serif" }}
-      aria-label="Tablero Integral de Análisis — S2IP MEPOY"
-    >
-      <CoposNieve posiciones={[{ x: '2%', y: '12px', t: 14 }, { x: '27%', y: '70px', t: 10 }, { x: '44%', y: '10px', t: 12 }, { x: '49%', y: '96px', t: 9 }, { x: '57%', y: '30px', t: 10, estrella: true }, { x: '34%', y: '18px', t: 8, estrella: true }]} />
-      {/* Escena derecha: nacimiento (María, José y el Niño Jesús) y muñecos de nieve con regalos */}
-      <img {...decorativo} src={`${IMG}/nacimiento.webp`} alt="" draggable={false} className="decoracion-navidad absolute bottom-[78px] right-[250px] hidden h-[140px] w-auto min-[1600px]:block" />
-      <img {...decorativo} src={`${IMG}/munecos.webp`} alt="" draggable={false} className="decoracion-navidad absolute bottom-[40px] right-0 hidden h-[192px] w-auto md:block" />
-
-      <div className="relative flex items-start gap-6 px-5 pb-2 pt-3 lg:px-7" style={{ minHeight: 150 }}>
-        <div className="min-w-0">
-          <p className="text-[19px] font-extrabold leading-tight tracking-[0.2px] sm:text-[26px]">POLICÍA NACIONAL DE COLOMBIA</p>
-          <p className="text-[14px] font-bold leading-tight sm:text-[19px]">POLICÍA METROPOLITANA DE POPAYÁN – MEPOY</p>
-          <div className="mt-1.5 flex items-end gap-3">
-            <p className="text-[28px] font-extrabold leading-none sm:text-[38px]">S2IP <span className="text-[#CDFF00]">–</span> MEPOY</p>
-            <span className="mb-1 hidden h-8 w-[3px] rounded bg-[#CDFF00] sm:block" />
-            <img {...decorativo} src={`${IMG}/ciudad.webp`} alt="" draggable={false} className="decoracion-navidad hidden h-[64px] w-auto sm:block" />
-            <img {...decorativo} src={`${IMG}/reyes.webp`} alt="" draggable={false} className="decoracion-navidad -ml-1 hidden h-[40px] w-auto lg:block" />
-          </div>
-          <p className="mt-0.5 text-[13px] text-white/90 sm:text-[15px]">Sistema Integral de Información Policial</p>
-        </div>
-        <div className="hidden shrink-0 items-start gap-4 pt-1 lg:flex">
-          <span className="mt-1 h-[74px] w-[4px] rotate-[18deg] rounded bg-[#CDFF00]/90" />
-          <h1 className="text-[30px] font-extrabold uppercase leading-[1.02] tracking-[0.3px] min-[1800px]:text-[38px]">Tablero integral<br />de <span className="text-[#CDFF00]">análisis</span></h1>
-        </div>
-      </div>
-
-      {/* Fila de datos: periodo, corte, cobertura y fuente */}
-      <div className="relative px-4 lg:px-6">
-        <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-white/15 px-4 py-2 text-[13px] sm:text-[15px] md:mr-[250px] md:inline-flex" style={{ background: 'linear-gradient(90deg, rgba(4,18,52,0.92), rgba(9,33,80,0.85))' }}>
-          <span className={item}><CalendarioIco /> Periodo de análisis: {periodo}</span>
-          <span className="hidden text-white/50 sm:inline">|</span>
-          <span className={item}><CalendarioIco /> Fecha de corte: {corte}</span>
-          <span className="hidden text-white/50 sm:inline">|</span>
-          <span className={item}><PinIco /> Cobertura: {cobertura}</span>
-          <span className="hidden text-white/50 sm:inline">|</span>
-          <span className={item}><BaseIco /> Fuente: {fuente}</span>
-        </div>
-      </div>
-      <GuirnaldaImagen alto={40} className="relative mt-1" />
-    </section>
-  );
-}
-
-const CalendarioIco = () => (<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9.5h18M8 3v3M16 3v3M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2" /></svg>);
-const PinIco = () => (<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" /></svg>);
-const BaseIco = () => (<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden><ellipse cx="12" cy="5.5" rx="8" ry="3" /><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></svg>);

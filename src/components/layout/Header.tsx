@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Menu, FolderOpen, Info, RefreshCw, Cloud, CloudOff, FileDown, X, Map as MapIcon } from 'lucide-react';
 import { AsistenteMicrogerencia } from '../microgerencia/AsistenteMicrogerencia';
 import { obtenerModoAcceso } from '../../utils/modoAcceso';
@@ -7,29 +7,13 @@ import { useData } from '../../context/DataContext';
 import { formatFecha, formatFechaHora, formatNumero } from '../../utils/aggregations';
 import { UpdateDataModal } from '../upload/UpdateDataModal';
 import { esSoloConsulta, puedeDescargar } from '../../utils/permisos';
-import { BannerNavidad, useNavidad } from '../temporada/DecoracionNavidad';
+import { CoposNieve, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
 
 export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
   const { records, meta, filteredRecords, recordsBase, filters, backendUrl, remoteStatus, remoteError, remoteMeta, sincronizar, actualizacionDisponible, descartarAvisoActualizacion } = useData();
   const [modalAbierto, setModalAbierto] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const navidad = useNavidad();
-  // Datos del banner navideño (solo diciembre): los mismos que ya muestra el dashboard.
-  const datosBanner = useMemo(() => {
-    if (!navidad) return { periodo: '', corte: '', cobertura: '', fuente: '' };
-    const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    let min: Date | null = null, max: Date | null = null;
-    for (const r of filteredRecords) { const f = r.fecha; if (!f) continue; if (!min || f < min) min = f; if (!max || f > max) max = f; }
-    const periodo = !min || !max ? '—'
-      : min.getFullYear() === max.getFullYear() ? `${MES[min.getMonth()]} – ${MES[max.getMonth()]} ${max.getFullYear()}`
-      : `${MES[min.getMonth()]} ${min.getFullYear()} – ${MES[max.getMonth()]} ${max.getFullYear()}`;
-    const fm = meta?.fechaMax ? new Date(meta.fechaMax) : null;
-    const corte = fm && !Number.isNaN(fm.getTime()) ? `${fm.getDate()} de ${MES_L[fm.getMonth()]} de ${fm.getFullYear()}` : '—';
-    const partes = [...filters.estacion, ...filters.cai, ...filters.cuadrante, ...filters.barrioHecho];
-    const cobertura = partes.length === 0 ? 'MEPOY (Popayán)' : partes.length <= 2 ? partes.join(', ') : `${partes.slice(0, 2).join(', ')} y ${partes.length - 2} más`;
-    return { periodo, corte, cobertura, fuente: 'Aplicativo Los Andes' };
-  }, [navidad, filteredRecords, meta, filters]);
   const soloLectura = esSoloConsulta();
   const descargas = puedeDescargar();
   // Microgerencia (antes en «Filtros de análisis»): mismo acceso de siempre.
@@ -59,7 +43,6 @@ export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
           </button>
         </div>
       )}
-      {navidad && <BannerNavidad {...datosBanner} />}
       <header data-header-principal className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-6">
           <div className="flex items-center gap-3">
@@ -119,6 +102,12 @@ export function Header({ onAbrirMenu }: { onAbrirMenu: () => void }) {
             )}
           </div>
         </div>
+        {navidad && (
+          <>
+            <CoposNieve posiciones={[{ x: '38%', y: '8px', t: 11 }, { x: '52%', y: '30px', t: 8, estrella: true }, { x: '61%', y: '6px', t: 9 }]} />
+            <GuirnaldaNavidad alto={16} conMono />
+          </>
+        )}
       </header>
       {mostrarMicrogerencia && <AsistenteMicrogerencia onCerrar={() => setMostrarMicrogerencia(false)} />}
       <UpdateDataModal abierto={modalAbierto} onCerrar={() => setModalAbierto(false)} />
