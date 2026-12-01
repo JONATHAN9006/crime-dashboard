@@ -409,3 +409,9 @@ html[data-temporada="navidad"] header[data-header-principal] .text-slate-800 { c
 html[data-temporada="navidad"] :is(.from-\[\#0a3a2c\], .from-\[\#116762\], .from-\[\#0f5f57\], .from-\[\#10233f\]) { background-image: linear-gradient(90deg, #1B234D, #002A66 55%, #1B234D) !important; }
 html[data-temporada="navidad"] .text-\[\#9fdc3a\] { color: #CDFF00; }
 html[data-temporada="navidad"] .ring-\[\#9fdc3a\]\/50 { --tw-ring-color: rgba(205,255,0,0.5); }
+
+/* ── Referencia navideña: línea lateral verde lima del menú ── */
+html[data-temporada="navidad"] aside[data-sidebar] { box-shadow: inset -4px 0 0 #CDFF00; }
+html[data-temporada="navidad"] aside[data-sidebar] nav { padding-right: 16px; }
+/* El encabezado fijo queda debajo del banner navideño, compacto */
+html[data-temporada="navidad"] header[data-header-principal] { border-bottom-color: rgba(205,255,0,0.35); }
