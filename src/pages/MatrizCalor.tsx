@@ -1,6 +1,6 @@
 import { BannerTemporada, TelaranaEsquina } from '../components/temporada/DecoracionTemporada';
 import { esZonaSinCuadrante } from '../utils/zonasAtencion';
-import { useTemporada } from '../config/temporadas';
+import { useTemporadaConBanner } from '../config/temporadas';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   CalendarDays, Clock, FileText, Target, BarChart3, X, Maximize2, Minimize2, MousePointer2, Filter, Moon, Sun, SearchCheck, Flame,
@@ -532,7 +532,7 @@ function MomentosCriticos({ data, vista, onElegir }: { data: HeatmapResumen; vis
 // ── Página ────────────────────────────────────────────────────────────────
 export function MatrizCalor() {
   const { records, filteredRecords, filters, setFilters, meta, drillDown } = useData();
-  const temporada = useTemporada();
+  const temporada = useTemporadaConBanner();
   const [vista, setVista] = useState<VistaHeatmap>('hora');
   const [ampliada, setAmpliada] = useState(false);
   // Celdas seleccionadas: clic = una celda; Ctrl/⌘/Mayús + clic = agregar o quitar.

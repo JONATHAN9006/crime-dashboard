@@ -1,3 +1,5 @@
+import { esNavidadActiva } from '../../config/temporadas';
+import { CoposNieve, GorroNavideno, GuirnaldaNavidad } from '../temporada/DecoracionNavidad';
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '@fontsource-variable/roboto-condensed/index.css';
 import urlFuenteLamina from '@fontsource-variable/roboto-condensed/files/roboto-condensed-latin-wght-normal.woff2?url';
@@ -27,11 +29,23 @@ import { nombreVisibleUnidad } from '../../data/microgerencia';
 export const ANCHO = 1672;
 export const ALTO = 941;
 export const FUENTE = "'Roboto Condensed Variable', 'Roboto Condensed', 'Arial Narrow', sans-serif";
-export const C = {
+const C_NORMAL = {
   verdeOscuro: '#0b3d2c', verde: '#0e5a3c', verdeMedio: '#16714b', verdeVivo: '#23a347', lima: '#8cc63f',
   texto: '#1e2a33', gris2025: '#c9cdd1', azul: '#2f6fe0', rojo: '#e3262f', verdeDif: '#1f9a4a',
   borde: '#dde3e6', rosa: '#fde9eb', rosaBorde: '#f4b9bf', mentaKpi: '#e1f3e4', mentaBorde: '#9ccfa6',
+  /** Serie del año actual en las barras comparativas. */
+  anioActual: '#0e5a3c',
 };
+// Navidad institucional 2026 (paleta oficial): mismas láminas, mismos datos;
+// solo cambian estos tonos mientras <html data-temporada="navidad">.
+const C_NAVIDAD: Partial<typeof C_NORMAL> = {
+  verdeOscuro: '#1B234D', verde: '#002A66', verdeMedio: '#0B3A80', verdeVivo: '#CDFF00', lima: '#CDFF00',
+  gris2025: '#1B234D', anioActual: '#CDFF00', mentaKpi: '#F5FFD6', mentaBorde: '#CDFF00', azul: '#002A66',
+};
+/** Colores de las láminas: se leen al dibujar, así el tema de temporada aplica sin duplicar componentes. */
+export const C = new Proxy(C_NORMAL, {
+  get: (t, k: string) => (esNavidadActiva() && k in C_NAVIDAD ? C_NAVIDAD[k as keyof typeof C_NORMAL] : t[k as keyof typeof C_NORMAL]),
+}) as typeof C_NORMAL;
 export const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const TRIM_CORTOS = ['1er Trim.', '2do Trim.', '3er Trim.', '4to Trim.'];
@@ -206,15 +220,23 @@ function CajaDif({ valor }: { valor: number | null }) {
 export const TITULO_INFORME_DELICTIVO = { blanco: 'INFORME ESTADÍSTICO', lima: 'DEL SERVICIO DE POLICÍA' };
 
 export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, comparacion, delito, tituloCompleto }: { titulo: string; periodo: string; corte: string; cobertura: string; fuente: string; comparacion?: string; delito?: string; tituloCompleto?: { blanco: string; lima: string } }) {
+  const navidad = esNavidadActiva();
   return (
-    <div className="absolute left-0 top-0 h-[108px] w-full overflow-hidden" style={{ background: `linear-gradient(90deg, ${C.verdeOscuro} 0%, #0d4733 45%, #0b3d2c 100%)` }}>
-      <div className="absolute top-0 h-full" style={{ left: 600, width: 880, background: 'linear-gradient(90deg,#0f5038,#0c4431)', clipPath: 'polygon(40px 0,100% 0,100% 100%,0 100%)' }} />
+    <div className="absolute left-0 top-0 h-[108px] w-full overflow-hidden" style={{ background: navidad ? 'linear-gradient(90deg, #1B234D 0%, #18204A 45%, #141A3C 100%)' : `linear-gradient(90deg, ${C.verdeOscuro} 0%, #0d4733 45%, #0b3d2c 100%)` }}>
+      <div className="absolute top-0 h-full" style={{ left: 600, width: 880, background: navidad ? 'linear-gradient(90deg,#002A66,#1B234D)' : 'linear-gradient(90deg,#0f5038,#0c4431)', clipPath: 'polygon(40px 0,100% 0,100% 100%,0 100%)' }} />
       <div className="absolute top-0 h-full" style={{ left: 596, width: 14, background: C.lima, clipPath: 'polygon(40px 0,54px 0,14px 100%,0 100%)', transform: 'translateX(-14px)' }} />
       <div className="absolute top-0 h-full" style={{ left: 618, width: 60, background: C.lima, opacity: 0.85, clipPath: 'polygon(40px 0,46px 0,6px 100%,0 100%)' }} />
       <div className="absolute bottom-0 left-0 h-[3px] w-full" style={{ background: `linear-gradient(90deg, transparent, ${C.lima} 30%, ${C.lima} 70%, transparent)`, opacity: 0.6 }} />
       <span className="absolute flex h-[88px] w-[88px] items-center justify-center rounded-full bg-white p-[3px] shadow-[0_0_0_3px_rgba(255,255,255,0.25)]" style={{ left: 44, top: 8 }}>
         <img src="/assets/escudo-policia.png" alt="Escudo Policía Nacional" className="h-full w-full rounded-full object-contain" />
       </span>
+      {navidad && (
+        <>
+          <GorroNavideno exportable ancho={44} className="absolute -rotate-[18deg]" style={{ left: 26, top: 1 }} />
+          <CoposNieve exportable posiciones={[{ x: '1430px', y: '10px', t: 16 }, { x: '1395px', y: '62px', t: 12, estrella: true }, { x: '12px', y: '72px', t: 12 }, { x: '640px', y: '8px', t: 12 }]} />
+          <div className="absolute bottom-0 left-0 w-full"><GuirnaldaNavidad exportable alto={10} /></div>
+        </>
+      )}
       <div className="absolute" style={{ left: 146, top: 10 }}>
         <div className="leading-[1.12] text-white">
           <p className="text-[27px] font-bold tracking-[0.2px]">POLICÍA NACIONAL DE COLOMBIA</p>
@@ -240,8 +262,9 @@ export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, co
 
 export function PieLamina({ fuente, nota }: { fuente: string; nota?: string }) {
   return (
-    <div className="absolute bottom-0 left-0 flex h-[58px] w-full items-center justify-between overflow-hidden pl-5" style={{ background: `linear-gradient(90deg, ${C.verdeOscuro}, #0d4433 55%, ${C.verdeOscuro})` }}>
-      <div className="absolute top-0 h-full" style={{ left: 860, width: 820, background: 'linear-gradient(90deg,#0f5038,#0c4431)', clipPath: 'polygon(60px 0,100% 0,100% 100%,0 100%)' }} />
+    <div className="absolute bottom-0 left-0 flex h-[58px] w-full items-center justify-between overflow-hidden pl-5" style={{ background: esNavidadActiva() ? 'linear-gradient(90deg, #1B234D, #18204A 55%, #1B234D)' : `linear-gradient(90deg, ${C.verdeOscuro}, #0d4433 55%, ${C.verdeOscuro})` }}>
+      <div className="absolute top-0 h-full" style={{ left: 860, width: 820, background: esNavidadActiva() ? 'linear-gradient(90deg,#002A66,#1B234D)' : 'linear-gradient(90deg,#0f5038,#0c4431)', clipPath: 'polygon(60px 0,100% 0,100% 100%,0 100%)' }} />
+      {esNavidadActiva() && <div className="absolute left-0 top-0 w-full"><GuirnaldaNavidad exportable alto={9} /></div>}
       <div className="absolute top-0 h-full" style={{ left: 838, width: 80, background: C.lima, clipPath: 'polygon(60px 0,70px 0,10px 100%,0 100%)' }} />
       <p className="relative whitespace-nowrap text-[17px] text-white">{nota ? <><strong>Nota:</strong> {nota}</> : <><strong>Fuente:</strong> {fuente}. Información sujeta a variación.</>}</p>
       <img src="/assets/mepoy-footer-iconos-blanco.png" alt="Trabajo articulado · Prevención efectiva · Comunidad segura" className="relative mr-6 h-[56px] w-auto" />
@@ -722,7 +745,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
                   </table>
                   <div className="mt-2 flex items-center justify-between px-4">
                     <p className="whitespace-nowrap text-[17px] font-bold">Comparativo por {sub.singular === 'CAI' ? 'CAI' : sub.singular.toLowerCase()} ({P} vs {A})</p>
-                    <Leyenda items={[{ color: C.gris2025, texto: String(P) }, { color: C.verde, texto: String(A) }]} />
+                    <Leyenda items={[{ color: C.gris2025, texto: String(P) }, { color: C.anioActual, texto: String(A) }]} />
                   </div>
                   <div className="min-h-0 flex-1 px-1 pb-1">
                     <ResponsiveContainer width="100%" height="100%">
@@ -754,7 +777,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
                         <Bar dataKey={String(P)} fill={C.gris2025} isAnimationActive={false}>
                           <LabelList dataKey={String(P)} content={(props) => <EtiquetaBarra {...(props as EtiquetaProps)} lado="izq" tam={sub.filas.length > 5 ? 11.5 : 13} />} />
                         </Bar>
-                        <Bar dataKey={String(A)} fill={C.verde} isAnimationActive={false}>
+                        <Bar dataKey={String(A)} fill={C.anioActual} stroke={esNavidadActiva() ? '#9cc400' : undefined} isAnimationActive={false}>
                           <LabelList dataKey={String(A)} content={(props) => <EtiquetaBarra {...(props as EtiquetaProps)} lado="der" tam={sub.filas.length > 5 ? 11.5 : 13} />} />
                         </Bar>
                       </BarChart>
@@ -765,7 +788,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
             </Panel>
 
             <Panel x={598} y={232} w={540} h={270}>
-              <TituloPanel icono={BarChart3} derecha={<Leyenda items={[{ color: C.gris2025, texto: String(P) }, { color: C.verde, texto: String(A) }]} />}>Comportamiento trimestral</TituloPanel>
+              <TituloPanel icono={BarChart3} derecha={<Leyenda items={[{ color: C.gris2025, texto: String(P) }, { color: C.anioActual, texto: String(A) }]} />}>Comportamiento trimestral</TituloPanel>
               <div className="relative min-h-0 flex-1">
                 <div className="absolute grid grid-cols-4 text-center" style={{ left: 64, right: 12, top: 4 }}>
                   {datosTrim.map((t) => (
@@ -796,7 +819,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
                     <Bar dataKey={String(P)} fill={C.gris2025} isAnimationActive={false}>
                       <LabelList dataKey={String(P)} content={(props) => <EtiquetaBarra {...(props as EtiquetaProps)} lado="izq" />} />
                     </Bar>
-                    <Bar dataKey={String(A)} fill={C.verde} isAnimationActive={false}>
+                    <Bar dataKey={String(A)} fill={C.anioActual} stroke={esNavidadActiva() ? '#9cc400' : undefined} isAnimationActive={false}>
                       <LabelList dataKey={String(A)} content={(props) => <EtiquetaBarra {...(props as EtiquetaProps)} lado="der" />} />
                     </Bar>
                   </BarChart>

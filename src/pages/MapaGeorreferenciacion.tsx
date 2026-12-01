@@ -1,5 +1,5 @@
 import { BannerTemporada } from '../components/temporada/DecoracionTemporada';
-import { useTemporada } from '../config/temporadas';
+import { useTemporadaConBanner } from '../config/temporadas';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { MapContainer, TileLayer, GeoJSON as GeoJSONLayer, CircleMarker, Popup, Tooltip, useMap, useMapEvents, ScaleControl, Marker, Rectangle } from 'react-leaflet';
 import shp from 'shpjs';
@@ -2820,7 +2820,7 @@ function MapaGeorreferenciacionContenido() {
     setOpacidades({ calor: 88, poligono: 100, etiquetas: 100 });
   };
   const altoMapa = 'clamp(560px, calc(100vh - 210px), 980px)';
-  const temporada = useTemporada();
+  const temporada = useTemporadaConBanner();
   const controlesEncabezado = (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-1.5" title="Periodo aplicado al mapa">

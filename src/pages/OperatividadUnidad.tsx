@@ -1,6 +1,6 @@
 import { BannerTemporada, TelaranaEsquina } from '../components/temporada/DecoracionTemporada';
 import { esZonaSinCuadrante } from '../utils/zonasAtencion';
-import { useTemporada } from '../config/temporadas';
+import { useTemporadaConBanner } from '../config/temporadas';
 import { useMemo, useState } from 'react';
 import { maxDe } from '../utils/mathSeguro';
 import { GRUPOS_CICLO_VIDA } from '../utils/cicloVida';
@@ -66,7 +66,7 @@ function conAporte<T extends { casos: number }>(lista: T[]) {
 // Atención ya traducidos al mismo vocabulario del filtro general).
 export function OperatividadUnidad() {
   const { filteredOperatividadRecords, operatividadMeta, filters } = useData();
-  const temporada = useTemporada();
+  const temporada = useTemporadaConBanner();
   const [topBarrio, setTopBarrio] = useState<ValorTop>(5);
   const [topDelito, setTopDelito] = useState<ValorTop>(10);
   const [topZona, setTopZona] = useState<ValorTop>(10);

@@ -14,7 +14,7 @@ export type ModuloTemporada = 'delictividad' | 'operatividad' | 'semanas' | 'mat
 
 // Cada frase en dos líneas, como el diseño de referencia: la primera en
 // blanco y la segunda en naranja dorado.
-export const FRASES_TEMPORADA: Record<TemporadaId, Record<ModuloTemporada, [string, string]>> = {
+export const FRASES_TEMPORADA: Partial<Record<TemporadaId, Record<ModuloTemporada, [string, string]>>> = {
   halloween: {
     delictividad: ['Que la prevención', 'ilumine nuestro territorio'],
     operatividad: ['Disciplina hoy,', 'territorios más seguros'],
@@ -166,7 +166,7 @@ export function BannerTemporada({ temporada, modulo, titulo, subtitulo, icono, a
   acciones?: React.ReactNode;
   metrica?: string;
 }) {
-  const [linea1, linea2] = FRASES_TEMPORADA[temporada][modulo];
+  const [linea1, linea2] = FRASES_TEMPORADA[temporada]?.[modulo] ?? ['', ''];
   const sombra = '0 2px 0 rgba(0,0,0,0.55), 0 3px 10px rgba(0,0,0,0.75)';
   return (
     <section data-banner-temporada={modulo} className="space-y-2">

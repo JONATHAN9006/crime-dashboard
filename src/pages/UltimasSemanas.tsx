@@ -1,5 +1,5 @@
 import { BannerTemporada, TelaranaEsquina } from '../components/temporada/DecoracionTemporada';
-import { useTemporada } from '../config/temporadas';
+import { useTemporadaConBanner } from '../config/temporadas';
 import { useMemo, useState } from 'react';
 import type React from 'react';
 import { CalendarDays, CalendarRange, BarChart3, Diamond, ArrowUp, Shield, Crosshair, MapPinned, Plus, Building2, Clock, Home } from 'lucide-react';
@@ -21,7 +21,7 @@ type Modo = 'ultimas4' | 'semanas' | 'mes';
 
 export function UltimasSemanas() {
   const { filteredRecords, filters } = useData();
-  const temporada = useTemporada();
+  const temporada = useTemporadaConBanner();
   const [modo, setModo] = useState<Modo>('ultimas4');
   const [semanasElegidas, setSemanasElegidas] = useState<string[]>([]); // "anio-semana"
   const [mesElegido, setMesElegido] = useState<string | null>(null);

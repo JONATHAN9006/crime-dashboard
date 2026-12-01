@@ -1,3 +1,4 @@
+import { esNavidadActiva } from '../../config/temporadas';
 // Informe territorial de Microgerencia: una lámina ejecutiva (el mismo
 // diseño de la pantalla) por cada unidad elegida en el asistente, más un
 // índice inicial y los anexos de siempre (Operatividad, RNMC, tablas).
@@ -140,9 +141,17 @@ export async function capturarLaminas(
 // ── PDF ────────────────────────────────────────────────────────────────
 const PAG_W = 297;
 const PAG_H = (PAG_W * ALTO) / ANCHO; // misma proporción de la lámina: sin franjas blancas
-const VERDE: [number, number, number] = [14, 90, 60];
-const VERDE_OSC: [number, number, number] = [11, 61, 44];
-const LIMA: [number, number, number] = [140, 198, 63];
+// Colores del índice del PDF. En Navidad 2026 (tema activo) se usa la paleta
+// oficial: azul institucional, azul marino y verde lima.
+let VERDE: [number, number, number] = [14, 90, 60];
+let VERDE_OSC: [number, number, number] = [11, 61, 44];
+let LIMA: [number, number, number] = [140, 198, 63];
+function aplicarColoresTemporada() {
+  const n = esNavidadActiva();
+  VERDE = n ? [0, 42, 102] : [14, 90, 60];
+  VERDE_OSC = n ? [27, 35, 77] : [11, 61, 44];
+  LIMA = n ? [205, 255, 0] : [140, 198, 63];
+}
 const TEXTO: [number, number, number] = [30, 42, 51];
 const GRIS: [number, number, number] = [110, 122, 130];
 
@@ -212,6 +221,7 @@ export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promis
   const paginasIndice = p.indice ? porPagina.length : 0;
   const paginaDe = (k: number) => paginasIndice + 1 + k;
 
+  aplicarColoresTemporada();
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [PAG_W, PAG_H] });
   const totalSinAnexos = paginasIndice + incluidas.length;
 
