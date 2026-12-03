@@ -1,4 +1,4 @@
-import { obtenerModoAcceso } from '../utils/modoAcceso';
+import { obtenerModoAcceso, type ModoAcceso } from '../utils/modoAcceso';
 import { useEffect, useState } from 'react';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -27,8 +27,8 @@ export interface Temporada {
    * Si existe, reemplaza a inicio/fin (que entonces solo documentan el rango).
    */
   instante?: { desde: number; hasta: number };
-  /** Solo en el enlace del administrador («/»): interno y piloto se ven normales. */
-  soloAdmin?: boolean;
+  /** Enlaces donde aplica (null = administrador «/»). Sin lista: en todos. */
+  modos?: ModoAcceso[];
 }
 
 /** Instante de una fecha y hora de Colombia (UTC−5, sin horario de verano). */
@@ -38,9 +38,9 @@ export const TEMPORADAS: Temporada[] = [
   { id: 'halloween', inicio: { mes: 10, dia: 1 }, fin: { mes: 10, dia: 31 }, zona: 'America/Bogota' },
   // Navidad institucional MEPOY 2026: desde el 1 dic 2026 00:00:00 hasta el
   // 31 dic 2026 23:59:59 (hora de Colombia). El 1 ene 2027 00:00:00 vuelve solo
-  // al diseño normal. Solo el administrador; /interno y /piloto no cambian.
+  // al diseño normal. Aplica al administrador («/») y a consulta (/interno); /piloto no cambia.
   {
-    id: 'navidad', inicio: { mes: 12, dia: 1 }, fin: { mes: 12, dia: 31 }, zona: 'America/Bogota', soloAdmin: true,
+    id: 'navidad', inicio: { mes: 12, dia: 1 }, fin: { mes: 12, dia: 31 }, zona: 'America/Bogota', modos: [null, 'interno'],
     instante: { desde: horaColombia(2026, 12, 1), hasta: horaColombia(2027, 1, 1) },
   },
 ];
@@ -76,18 +76,20 @@ function temporadaForzada(): TemporadaId | 'normal' | null {
  * Temporada activa para una fecha (función pura respecto a la fecha: se
  * puede probar con cualquier día sin tocar el reloj del sistema).
  */
-/** ¿Enlace del administrador? (no /interno ni /piloto). */
-function esEnlaceAdmin(): boolean {
-  try { return obtenerModoAcceso() === null; } catch { return true; }
+function modoActual(): ModoAcceso {
+  try { return obtenerModoAcceso(); } catch { return null; }
 }
 
-export function temporadaActiva(fecha: Date = new Date(), usarUrl = true, esAdmin = esEnlaceAdmin()): TemporadaId | null {
+const aplicaEn = (t: Temporada, modo: ModoAcceso) => !t.modos || t.modos.includes(modo);
+
+export function temporadaActiva(fecha: Date = new Date(), usarUrl = true, modo: ModoAcceso = modoActual()): TemporadaId | null {
   if (usarUrl) {
     const f = temporadaForzada();
     if (f === 'normal') return null;
-    if (f && (esAdmin || !TEMPORADAS.find((t) => t.id === f)?.soloAdmin)) return f;
+    const t = f ? TEMPORADAS.find((x) => x.id === f) : undefined;
+    if (t && aplicaEn(t, modo)) return t.id;
   }
-  return TEMPORADAS.find((t) => (!t.soloAdmin || esAdmin) && enRango(t, fecha))?.id ?? null;
+  return TEMPORADAS.find((t) => aplicaEn(t, modo) && enRango(t, fecha))?.id ?? null;
 }
 
 /** Próximo instante en que cambia alguna temporada con vigencia exacta (o null). */

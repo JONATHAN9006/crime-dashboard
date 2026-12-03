@@ -14,7 +14,13 @@ import { generarDataUrlPoligonoAislado, type OpcionesPoligonoAislado } from '../
  * y el MISMO mapa de calor (Kernel) — en la proporción exacta de la caja.
  * Puede además acotar los puntos a una zona de atención o a unos barrios.
  */
-export interface EstiloMapaLamina { aspecto: number; ancho?: number; zona?: string; barrios?: readonly string[] }
+export interface EstiloMapaLamina {
+  aspecto: number; ancho?: number; zona?: string; barrios?: readonly string[];
+  /** Fondo transparente: calles y calor solo dentro de los polígonos (Mapa de Seguridad del Territorio). */
+  transparente?: boolean;
+  /** Mapa general con las estaciones rurales (Timbío, Coconuco y Sotará/Paispamba) además de Norte y Sur. */
+  incluirRurales?: boolean;
+}
 
 // ── Estilo que el usuario dejó en «Mapa / Georreferenciación» ──────────
 // (se guarda en este navegador): paleta del calor, colores de CAI y capas
@@ -103,7 +109,7 @@ async function renderizarMapa(estilo: EstiloMapaLamina | undefined, op: Opciones
     aspectoObjetivo: estilo.aspecto,
     anchoLienzo: estilo.ancho ?? 900,
     mostrarCalles: true,
-    fondoCompleto: true,
+    fondoCompleto: !estilo.transparente,
     // Igual que la pantalla: relleno verde suave en cada polígono, encima
     // los colores que el usuario configuró y el calor con SU paleta.
     opacidadPoligono: 0.15,
@@ -586,15 +592,22 @@ export async function generarImagenMapaGeneral(delitoFiltrado: string | readonly
     // demasiado repartida y cada una se veía chica).
     // En la lámina, el general es solo el casco urbano (Norte + Sur), igual
     // que el mapa general de la pantalla de Georreferenciación.
+    // Mapa de Seguridad del Territorio: TODA la jurisdicción (Norte, Sur, Timbío, Coconuco y Sotará/Paispamba).
+    if (estilo?.incluirRurales) {
+      for (const est of ESTACIONES_RURALES) {
+        const rural = (await construirEstacionRuralDesdeCuadrantes(est)) ?? (await construirEstacionesRuralesDesdeJurisdiccion([est]));
+        if (rural) featuresParaMapa.push(...rural.features);
+      }
+    }
     const desdeCuadrantesTimbio = estilo ? null : await construirEstacionRuralDesdeCuadrantes('E-Timbio');
-    if (estilo) { /* sin Timbío */ } else if (desdeCuadrantesTimbio) {
+    if (estilo) { /* sin Timbío (salvo incluirRurales, arriba) */ } else if (desdeCuadrantesTimbio) {
       featuresParaMapa.push(...desdeCuadrantesTimbio.features);
     } else {
       const desdeJurisdiccionTimbio = await construirEstacionesRuralesDesdeJurisdiccion(['E-Timbio']);
       if (desdeJurisdiccionTimbio) featuresParaMapa.push(...desdeJurisdiccionTimbio.features);
     }
 
-    const puntos = await obtenerPuntosFiltrados(delitoFiltrado, estilo ? ['E-Norte', 'E-Sur'] : ['E-Norte', 'E-Sur', 'E-Timbio'], undefined, fechaInicial, fechaFinal, tipoCapa, estilo);
+    const puntos = await obtenerPuntosFiltrados(delitoFiltrado, estilo?.incluirRurales ? ['E-Norte', 'E-Sur', ...ESTACIONES_RURALES] : estilo ? ['E-Norte', 'E-Sur'] : ['E-Norte', 'E-Sur', 'E-Timbio'], undefined, fechaInicial, fechaFinal, tipoCapa, estilo);
     if (puntos.length === 0) {
       console.warn('[Microgerencia→Mapa] No hay puntos disponibles: revisa que exista una capa de PUNTOS visible (ej. "Delitos") cargada en "Mapa/Georreferenciación".', { delitoFiltrado });
       return undefined;

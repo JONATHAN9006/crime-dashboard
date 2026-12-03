@@ -283,15 +283,19 @@ const TEXTOS: Record<FuenteLamina, { consolidado: string; historico: string; tot
 // Proporción de la caja del mapa en la lámina (ancho / alto).
 const ASPECTO_MAPA = 292 / 214;
 
-export function MapaCobertura({ nodo, esGeneral, delitos, barrios, inicio, fin, fuente, aspecto = ASPECTO_MAPA }: {
+export function MapaCobertura({ nodo, esGeneral, delitos, barrios, inicio, fin, fuente, aspecto = ASPECTO_MAPA, transparente = false, incluirRurales = false }: {
   aspecto?: number; fuente: FuenteLamina; nodo: NodoMicrogerencia; esGeneral: boolean; delitos: string | readonly string[] | null; barrios: readonly string[]; inicio: string; fin: string;
+  /** Sin fondo: solo los polígonos con sus calles y el calor (PNG transparente). */
+  transparente?: boolean;
+  /** General con las estaciones rurales (Timbío, Coconuco, Sotará/Paispamba). */
+  incluirRurales?: boolean;
 }) {
   const [estado, setEstado] = useState<{ img?: string; cargando: boolean }>({ cargando: true });
-  const clave = `${aspecto}|${fuente}|${nodo.nombre}|${nodo.estacion ?? ''}|${String(delitos)}|${barrios.join(',')}|${inicio}|${fin}`;
+  const clave = `${aspecto}|${fuente}|${nodo.nombre}|${nodo.estacion ?? ''}|${String(delitos)}|${barrios.join(',')}|${inicio}|${fin}|${transparente}|${incluirRurales}`;
   useEffect(() => {
     let vivo = true;
     setEstado({ cargando: true });
-    generarImagenMapaLaminaNodo(nodo, esGeneral, delitos, inicio, fin, { aspecto, ancho: 1000, barrios: barrios.length ? barrios : undefined }, fuente === 'operatividad' ? 'operatividad' : undefined)
+    generarImagenMapaLaminaNodo(nodo, esGeneral, delitos, inicio, fin, { aspecto, ancho: 1000, barrios: barrios.length ? barrios : undefined, transparente, incluirRurales }, fuente === 'operatividad' ? 'operatividad' : undefined)
       .then((img) => { if (vivo) setEstado({ img, cargando: false }); })
       .catch(() => { if (vivo) setEstado({ cargando: false }); });
     return () => { vivo = false; };
