@@ -281,7 +281,7 @@ export const LaminaDelito = forwardRef<HTMLDivElement, { datos: DatosMicrogerenc
 
     return (
       <div ref={ref} data-informe-microgerencia data-lamina-delito className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#f3f5f4', fontFamily: FUENTE, color: C.texto }}>
-        <EncabezadoLamina titulo="ANÁLISIS ESPECÍFICO POR DELITO – MEPOY" delito={nombreDelito} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={cobertura} fuente="SIEDCO" />
+        <EncabezadoLamina titulo="ANÁLISIS ESPECÍFICO POR DELITO – MEPOY" delito={nombreDelito} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={cobertura} fuente="ANDES" />
 
         {/* ── FILA 1 · KPI ─────────────────────────────────────────── */}
         <div className="absolute flex items-center gap-3 overflow-hidden text-white" style={{ left: 12, top: 116, width: 268, height: 96, background: `linear-gradient(90deg, ${C.verdeOscuro}, ${C.verdeMedio})`, clipPath: 'polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%)', borderRadius: '14px 0 0 14px' }}>
@@ -401,7 +401,7 @@ export const LaminaDelito = forwardRef<HTMLDivElement, { datos: DatosMicrogerenc
 
         {cajasFila4}
 
-        <PieLamina fuente="SIEDCO" nota={an.sensible ? 'Datos agregados; categorías con menos de 3 casos se agrupan para proteger la identidad.' : 'Información preliminar sujeta a validación y depuración.'} />
+        <PieLamina fuente="ANDES" nota={an.sensible ? 'Datos agregados; categorías con menos de 3 casos se agrupan para proteger la identidad.' : 'Información preliminar sujeta a validación y depuración.'} />
       </div>
     );
   },

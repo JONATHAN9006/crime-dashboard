@@ -81,7 +81,7 @@ export const LaminaDiaADia = forwardRef<HTMLDivElement, PropsDiaADia>(function L
 
   return (
     <div ref={ref} data-informe-microgerencia data-lamina-dia-a-dia className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#f3f5f4', fontFamily: FUENTE, color: C.texto }}>
-      <EncabezadoLamina titulo="DÍA A DÍA DE LA DELICTIVIDAD" periodo={`${mesNombre} ${anio} (01 – ${dd(d.dias)} ${mesCorto.toLowerCase()})`} corte={corteTxt} cobertura={unidad} fuente="Aplicativo Los Andes" />
+      <EncabezadoLamina titulo="DÍA A DÍA DE LA DELICTIVIDAD" periodo={`${mesNombre} ${anio} (01 – ${dd(d.dias)} ${mesCorto.toLowerCase()})`} corte={corteTxt} cobertura={unidad} fuente="ANDES" />
 
       {/* ── Matriz principal ───────────────────────────────────────── */}
       <Caja x={12} y={116} w={1120} h={574}>
@@ -220,7 +220,7 @@ export const LaminaDiaADia = forwardRef<HTMLDivElement, PropsDiaADia>(function L
         <p className="px-3 pb-1.5 text-[11px] text-slate-500">En rojo, el día de mayor registro de los últimos 7.</p>
       </Caja>
 
-      <PieLamina fuente="Aplicativo Los Andes" />
+      <PieLamina fuente="ANDES" />
     </div>
   );
 });

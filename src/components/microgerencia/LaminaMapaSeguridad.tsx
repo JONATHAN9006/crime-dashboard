@@ -342,7 +342,7 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
       <div ref={ref} data-informe-microgerencia data-lamina-mapa-seguridad className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#ffffff', fontFamily: FUENTE, color: C.texto }}>
         <EncabezadoLamina
           titulo="MAPA DE SEGURIDAD DEL TERRITORIO" tituloCompleto={{ blanco: 'MAPA DE SEGURIDAD', lima: 'DEL TERRITORIO' }}
-          periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={cobertura} fuente="SIEDCO"
+          periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={cobertura} fuente="ANDES"
         />
 
         {/* ── KPI ─────────────────────────────────────────────────────── */}
@@ -451,7 +451,7 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
           </div>
         )}
 
-        <PieLamina fuente="SIEDCO" nota="Información preliminar sujeta a validación y depuración." />
+        <PieLamina fuente="ANDES" nota="Información preliminar sujeta a validación y depuración." />
       </div>
     );
   },

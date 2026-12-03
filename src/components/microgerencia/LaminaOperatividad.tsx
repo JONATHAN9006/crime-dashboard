@@ -213,12 +213,16 @@ export const LaminaOperatividad = forwardRef<HTMLDivElement, { datos: DatosMicro
 
     return (
       <div ref={ref} data-informe-microgerencia data-lamina-operatividad className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#f3f5f4', fontFamily: FUENTE, color: C.texto }}>
-        <EncabezadoLamina titulo="OPERATIVIDAD INSTITUCIONAL – MEPOY" periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={esGeneral ? 'MEPOY' : tituloNodo} fuente="Aplicativo Operatividad" />
+        <EncabezadoLamina titulo={esGeneral ? 'OPERATIVIDAD INSTITUCIONAL – MEPOY' : `OPERATIVIDAD INSTITUCIONAL – ${nombreCorto(tituloNodo)}`} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={esGeneral ? 'MEPOY' : tituloNodo} fuente="Aplicativo Operatividad" />
 
         {/* ── KPI ─────────────────────────────────────────────────── */}
         <div className="absolute flex items-center gap-3 overflow-hidden text-white" style={{ left: 12, top: 116, width: 252, height: 126, background: `linear-gradient(90deg, ${C.verdeOscuro}, ${C.verdeMedio})`, clipPath: 'polygon(0 0,100% 0,calc(100% - 24px) 100%,0 100%)', borderRadius: '14px 0 0 14px' }}>
           <span className="ml-4 flex h-[66px] w-[66px] shrink-0 items-center justify-center rounded-[12px] border-[3px] border-white"><Siren size={36} strokeWidth={2.3} /></span>
-          <p className="text-[29px] font-bold leading-[1.08]">Resultados<span className="block">Operativos</span></p>
+          <div className="min-w-0 pr-8">
+            <p className="text-[26px] font-bold leading-[1.05]">Resultados<span className="block">Operativos</span></p>
+            {/* Unidad a la que pertenece la operatividad de esta lámina. */}
+            <p className="mt-1 truncate text-[15px] font-extrabold leading-tight" style={{ color: C.lima }} data-unidad-operatividad>{esGeneral ? 'MEPOY General' : nombreCorto(tituloNodo)}</p>
+          </div>
           <span className="absolute top-0 h-full w-[7px]" style={{ right: 12, background: C.lima, transform: 'skewX(-11deg)' }} />
         </div>
         {[

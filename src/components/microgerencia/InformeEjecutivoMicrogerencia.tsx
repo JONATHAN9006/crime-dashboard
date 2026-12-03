@@ -519,7 +519,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
   return (
           <div ref={refLienzo} data-informe-microgerencia className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#f3f5f4', fontFamily: FUENTE, color: C.texto }}>
 
-            <EncabezadoLamina titulo={T.consolidado} tituloCompleto={fuente === 'delictividad' ? TITULO_INFORME_DELICTIVO : undefined} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={esGeneral ? 'MEPOY (Popayán)' : tituloNodo} fuente="Aplicativo Los Andes" />
+            <EncabezadoLamina titulo={T.consolidado} tituloCompleto={fuente === 'delictividad' ? TITULO_INFORME_DELICTIVO : undefined} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={esGeneral ? 'MEPOY (Popayán)' : tituloNodo} fuente={fuente === 'operatividad' ? 'Aplicativo Operatividad' : 'ANDES'} />
 
             {/* ── FILA 1 · KPI ───────────────────────────────────────── */}
             <div className="absolute flex items-center gap-4 overflow-hidden text-white" style={{ left: 20, top: 122, width: 362, height: 100, background: `linear-gradient(90deg, ${C.verde}, ${C.verdeMedio})`, clipPath: 'polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)', borderRadius: '14px 0 0 14px' }}>
@@ -836,7 +836,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
               </div>
             </Panel>
 
-            <PieLamina fuente="Aplicativo Los Andes" />
+            <PieLamina fuente={fuente === 'operatividad' ? 'Aplicativo Operatividad' : 'ANDES'} />
           </div>
   );
 });

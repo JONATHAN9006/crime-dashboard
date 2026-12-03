@@ -300,7 +300,7 @@ export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promis
     pdf.text('Cada sección contiene únicamente los registros de su unidad territorial. Las secciones de distritos, estaciones, zonas, CAI y barrios son desgloses de la cobertura: sus cifras no se suman entre sí.', 10, PAG_H - 11, { maxWidth: PAG_W - 20 });
     pdf.setFillColor(...VERDE_OSC); pdf.rect(0, PAG_H - 6, PAG_W, 6, 'F');
     pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7);
-    pdf.text('Fuente: Aplicativo Los Andes. Información sujeta a variación.', 10, PAG_H - 2.2);
+    pdf.text('Fuente: ANDES. Información sujeta a variación.', 10, PAG_H - 2.2);
     pdf.text(`Página ${ip + 1}`, PAG_W - 10, PAG_H - 2.2, { align: 'right' });
   });
 
