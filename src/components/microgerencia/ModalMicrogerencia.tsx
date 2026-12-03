@@ -10,6 +10,7 @@ import { useData } from '../../context/DataContext';
 import type { FuenteMicrogerencia } from './SelectorFuentesMicrogerencia';
 import { formatNumero, formatDecimal } from '../../utils/aggregations';
 import { InformeEjecutivoMicrogerencia } from './InformeEjecutivoMicrogerencia';
+import { EscudoConGorro, useNavidad } from '../temporada/DecoracionNavidad';
 
 function formatearPct(n: number | null): string {
   if (n === null) return 'N/A';
@@ -202,6 +203,7 @@ const TITULOS_VISTA: Record<Vista, string> = {
 };
 
 export function ModalMicrogerencia({ onCerrar, fuentesAdicionales = [] }: { onCerrar: () => void; fuentesAdicionales?: FuenteMicrogerencia[] }) {
+  const navidad = useNavidad();
   const datos = useMicrogerencia();
   // El informe ejecutivo (consolidado delictivo) es la vista inicial; las
   // pestañas de árbol y su PDF se conservan tal cual.
@@ -287,8 +289,9 @@ export function ModalMicrogerencia({ onCerrar, fuentesAdicionales = [] }: { onCe
       <div className={`flex max-h-[94vh] w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl ${vista === 'informe' ? 'max-w-[1560px]' : 'max-w-6xl'}`}>
         <div className="flex items-center justify-between border-b border-slate-200 bg-brand-green px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-1">
+            <div className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/95 p-1 ${navidad ? '' : 'overflow-hidden'}`}>
               <img src="/assets/escudo-policia.png" alt="Escudo Policía Nacional" className="h-full w-full object-cover" />
+              {navidad && <EscudoConGorro />}
             </div>
             <div>
               <h2 className="text-base font-bold text-white">Microgerencia y Proyección Delictiva MEPOY</h2>

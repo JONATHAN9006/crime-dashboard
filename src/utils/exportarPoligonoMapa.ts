@@ -92,6 +92,8 @@ export interface OpcionesPoligonoAislado {
   // true = el mapa de calles cubre TODA la imagen (como en pantalla), no solo
   // el interior del recorte. Para la descarga del mapa general.
   fondoCompleto?: boolean;
+  /** Color del relleno neutro dentro del polígono (por defecto #e5e3df). */
+  colorFondoPoligono?: string;
   // Marcadores puntuales con número (Plan Candado): mismo color, forma y
   // número que en pantalla, dibujados sobre el calor y el borde.
   marcadores?: { lat: number; lon: number; color: string; texto: string; forma: 'pin' | 'cuadro'; rotulo?: { lat: number; lon: number; titulo: string; subtitulo: string | null } }[];
@@ -125,7 +127,7 @@ export interface OpcionesPoligonoAislado {
 // resultado (eso lo deciden las funciones de más abajo: descargar, copiar
 // al portapapeles, o generar una miniatura de vista previa).
 export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAislado): Promise<HTMLCanvasElement> {
-  const { feature, puntos, colores, etiquetas, gruposEtiquetas = [], flechas = [], mostrarCalor = true, puntosMarcados = [], rellenos = [], marcadores = [], escalaPantalla, ampliarParaMarcadores = 'dentro', relieve, fondoCompleto = false, opacidadPoligono = 0.08, opacidadCalor = 0.8, opacidadEtiquetas = 1, colorBorde = '#000000', anillosInternos = [], anchoLienzo = 1200, tamanoFuenteBase = 15, mostrarCalles = true, margen: margenPedido = 0.08, aspectoObjetivo, vistaFija, mapaBase = 'mapa' } = opciones;
+  const { feature, puntos, colores, etiquetas, gruposEtiquetas = [], flechas = [], mostrarCalor = true, puntosMarcados = [], rellenos = [], marcadores = [], escalaPantalla, ampliarParaMarcadores = 'dentro', relieve, fondoCompleto = false, colorFondoPoligono = '#e5e3df', opacidadPoligono = 0.08, opacidadCalor = 0.8, opacidadEtiquetas = 1, colorBorde = '#000000', anillosInternos = [], anchoLienzo = 1200, tamanoFuenteBase = 15, mostrarCalles = true, margen: margenPedido = 0.08, aspectoObjetivo, vistaFija, mapaBase = 'mapa' } = opciones;
   const margen = vistaFija ? 0 : margenPedido;
 
   const anillos = extraerAnillos(feature);
@@ -246,7 +248,7 @@ export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAis
   // polígono, el lienzo queda genuinamente transparente.
   ctx.save();
   if (!fondoCompleto) { trazarAnillosComoRuta(); ctx.clip(); }
-  ctx.fillStyle = '#e5e3df';
+  ctx.fillStyle = colorFondoPoligono;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.restore();
 

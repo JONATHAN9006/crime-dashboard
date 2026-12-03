@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GorroNavideno, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
+import { EscudoConGorro, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
 import {
   AlertCircle, Map as MapIcon, ArrowLeft, ArrowRight, BarChart3, Building2, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight,
   ChevronUp, ClipboardList, Download, FileText, ImageDown, Info, Layers, Loader2, MapPin, Search, ShieldCheck, Trash2,
@@ -460,8 +460,9 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
         {/* ENCABEZADO */}
         <div className="relative shrink-0 bg-gradient-to-r from-[#0a3a2c] via-[#0d4636] to-[#0a3a2c] px-4 pb-3 pt-3 text-white sm:px-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-[2px] ring-2 ring-[#9fdc3a]/50">
+            <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-[2px] ring-2 ring-[#9fdc3a]/50 ${navidad ? 'ml-1 mt-2' : ''}`}>
               <img src="/assets/escudo-policia.png" alt="Escudo Policía Nacional" className="h-full w-full rounded-full object-contain" />
+              {navidad && <EscudoConGorro />}
             </span>
             <div className="min-w-0 leading-tight">
               <p className="text-[12px] font-bold tracking-wide">POLICÍA NACIONAL DE COLOMBIA</p>
@@ -471,7 +472,6 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
           </div>
           <h2 className="mt-1 text-center text-[19px] font-extrabold sm:text-[24px]">Microgerencia y Proyección Delictiva <span className="text-[#9fdc3a]">MEPOY</span></h2>
           <p className="text-center text-[12.5px] text-white/85 sm:text-[13.5px]">Configura tu informe</p>
-          {navidad && <GorroNavideno ancho={26} className="absolute -rotate-[18deg]" style={{ left: 8, top: 4 }} />}
           {navidad && <div className="absolute bottom-0 left-0 w-full"><GuirnaldaNavidad alto={10} /></div>}
         </div>
 

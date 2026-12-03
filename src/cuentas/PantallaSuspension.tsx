@@ -1,10 +1,12 @@
 import { Lock } from 'lucide-react';
+import { EscudoConGorro, useNavidad } from '../components/temporada/DecoracionNavidad';
 
 // Pantalla de SERVICIO TEMPORALMENTE NO DISPONIBLE del enlace /interno.
 // Solo muestra el aviso institucional: ningún módulo, cifra ni dato interno
 // (el dashboard ni siquiera se monta mientras está activa). El estado lo
 // decide el servidor; esta pantalla solo lo refleja.
 export function PantallaSuspension() {
+  const navidad = useNavidad();
   return (
     <div
       className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#06232a] px-4 py-10 text-white"
@@ -42,8 +44,9 @@ export function PantallaSuspension() {
       <div className="relative w-full max-w-[720px]">
         {/* Logotipo y título */}
         <div className="mb-20 flex items-center justify-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white p-[2px] shadow-lg ring-2 ring-[#2dd4bf]/40">
+          <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white p-[2px] shadow-lg ring-2 ring-[#2dd4bf]/40">
             <img src="/assets/escudo-sidebar.png" alt="Escudo Policía Nacional" className="h-full w-full object-contain" draggable={false} />
+            {navidad && <EscudoConGorro />}
           </span>
           <p className="text-[22px] font-extrabold tracking-wide sm:text-[26px]">S2IP <span className="text-[#5eead4]">–</span> MEPOY</p>
         </div>

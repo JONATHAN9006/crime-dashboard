@@ -1,4 +1,7 @@
-import { forwardRef, useMemo } from 'react';
+import { forwardRef, useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { generarPiezasMapaSeguridad, type PiezaMapaSeguridad } from '../../data/microgerenciaMapas';
+import { calcularTopBarrios } from '../../utils/barriosAfectados';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
 import { esValorValido } from '../../data/microgerenciaDelito';
@@ -116,6 +119,45 @@ export function analisisDescriptivoMapa(c: CalculoMapaSeguridad, o: { P: number;
     lineas.push(`Con ${formatDecimal(o.casosDia, 1)} casos por día, ${o.A} cerraría con cerca de ${n(o.proyeccion)} casos, ${dp === 0 ? 'igual que' : `${n(Math.abs(dp))} ${dp > 0 ? 'más' : 'menos'} que`} ${o.P} completo (${n(c.totalAnioAnterior)}).`);
   }
   return lineas;
+}
+
+// ── MEPOY General: mapa compuesto como la hoja institucional ──────────
+// Posiciones medidas sobre la imagen de referencia (círculo de 572 px).
+const PIEZAS: { clave: PiezaMapaSeguridad; nombre: string; caja: [number, number, number, number]; rotulo: [number, number] }[] = [
+  { clave: 'popayan', nombre: 'Popayán', caja: [34, 66, 374, 300], rotulo: [178, 100] },
+  { clave: 'purace', nombre: 'Puracé', caja: [362, 192, 184, 92], rotulo: [486, 172] },
+  { clave: 'coconuco', nombre: 'Coconuco', caja: [331, 318, 144, 214], rotulo: [424, 304] },
+  { clave: 'timbio', nombre: 'Timbío', caja: [32, 338, 152, 110], rotulo: [108, 456] },
+  { clave: 'sotara', nombre: 'Sotará', caja: [204, 414, 128, 146], rotulo: [256, 398] },
+];
+
+function MapaSeguridadGeneral({ datos, delitos }: { datos: DatosMicrogerencia; delitos: string[] }) {
+  const [piezas, setPiezas] = useState<Partial<Record<PiezaMapaSeguridad, string>> | null>(null);
+  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}`;
+  useEffect(() => {
+    let vivo = true;
+    setPiezas(null);
+    const recs = (datos.registros?.actual ?? []).filter((r) => indiceDelitoMapa(r.delito) >= 0);
+    const flechas = calcularTopBarrios(recs, 6);
+    const aspectos = Object.fromEntries(PIEZAS.map((p) => [p.clave, p.caja[2] / p.caja[3]])) as Record<PiezaMapaSeguridad, number>;
+    generarPiezasMapaSeguridad(delitos.length ? delitos : null, datos.actualInicio, datos.actualFin, flechas, aspectos)
+      .then((x) => { if (vivo) setPiezas(x); })
+      .catch(() => { if (vivo) setPiezas({}); });
+    return () => { vivo = false; };
+  }, [clave]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!piezas) return <div data-mapa-cargando className="flex h-full items-center justify-center text-slate-400"><Loader2 size={26} className="animate-spin" /></div>;
+  return (
+    <div className="absolute inset-0" data-mapa-seguridad-general>
+      {PIEZAS.map((p) => {
+        const src = piezas[p.clave] ?? (p.clave === 'popayan' ? undefined : `/assets/mapa-seguridad/municipios/${p.clave}.png`);
+        return src ? <img key={p.clave} src={src} alt={`Mapa ${p.nombre}`} className="absolute object-contain" style={{ left: p.caja[0], top: p.caja[1], width: p.caja[2], height: p.caja[3] }} data-pieza={p.clave} data-pieza-viva={piezas[p.clave] ? '1' : '0'} draggable={false} /> : null;
+      })}
+      {PIEZAS.map((p) => (
+        <p key={`r-${p.clave}`} className="absolute -translate-x-1/2 whitespace-nowrap text-[23px] font-extrabold leading-none" style={{ left: p.rotulo[0], top: p.rotulo[1], color: '#2e8b57' }}>{p.nombre}</p>
+      ))}
+    </div>
+  );
 }
 
 // ── Geometría (lienzo 1672 × 941) ─────────────────────────────────────
@@ -247,11 +289,17 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
         {/* ── Mapa de la jurisdicción en el círculo ─────────────────────── */}
         <div className="absolute overflow-hidden rounded-full bg-white" style={{ left: CX - R_MAPA, top: CY - R_MAPA, width: R_MAPA * 2, height: R_MAPA * 2 }} data-mapa-circulo>
           {/* Mapa en PNG transparente: solo los polígonos (en el general, las 5 estaciones: Norte, Sur, Timbío, Coconuco y Sotará/Paispamba). */}
-          <div className="absolute" style={{ left: 44, top: 62, width: R_MAPA * 2 - 88, height: R_MAPA * 2 - 104 }}>
-            <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={esGeneral} delitos={delitosMapa.length ? delitosMapa : null} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R_MAPA * 2 - 88) / (R_MAPA * 2 - 104)} transparente incluirRurales={esGeneral} />
-          </div>
+          {esGeneral ? (
+            // MEPOY General: Popayán, Puracé, Coconuco, Timbío y Sotará por separado, como la hoja institucional.
+            <MapaSeguridadGeneral datos={datos} delitos={delitosMapa} />
+          ) : (
+            // Estación / CAI / zona: el mapa de esa unidad (transparente).
+            <div className="absolute" style={{ left: 44, top: 62, width: R_MAPA * 2 - 88, height: R_MAPA * 2 - 104 }}>
+              <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={delitosMapa.length ? delitosMapa : null} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R_MAPA * 2 - 88) / (R_MAPA * 2 - 104)} transparente />
+            </div>
+          )}
           <p className="absolute left-0 w-full text-center text-[24px] font-extrabold" style={{ top: 24, color: '#2e8b57' }}>{nombreMapa}</p>
-          <img src={ruta('rosa-vientos')} alt="" className="absolute" style={{ left: 150, bottom: 44, width: 62 }} draggable={false} />
+          <img src={ruta('rosa-vientos')} alt="" className="absolute" style={esGeneral ? { left: 136, top: 482, width: 58 } : { left: 150, bottom: 44, width: 62 }} draggable={false} />
         </div>
 
         {/* ── Anillos y conectores punteados ───────────────────────────── */}

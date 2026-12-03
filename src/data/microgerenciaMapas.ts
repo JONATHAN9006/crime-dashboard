@@ -961,3 +961,66 @@ export async function generarImagenMapaLaminaNodo(
   if (nodo.estacion || esNombreDeEstacion(nombre)) return generarImagenMapaEstacion(nodo.estacion ?? nombre, delitos, inicio, fin, tipoCapa, estilo);
   return undefined;
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// MAPA DE SEGURIDAD DEL TERRITORIO · MEPOY General
+// Como la hoja institucional: cada municipio por separado (Popayán, Puracé,
+// Coconuco, Timbío y Sotará), en gris, Popayán con el casco urbano (Norte +
+// Sur) en verde azulado, el calor de los casos y las flechas de los barrios.
+// Cada pieza es un PNG transparente; si una capa no está cargada, la lámina
+// usa la silueta institucional de ese municipio (sin calor).
+// ─────────────────────────────────────────────────────────────────────────
+export type PiezaMapaSeguridad = 'popayan' | 'purace' | 'coconuco' | 'timbio' | 'sotara';
+
+const GRIS_MUNICIPIO = '#c9c9c7';
+const BORDE_MUNICIPIO = '#5f5f5f';
+const CALOR_MAPA_SEGURIDAD = ['#22c55e', '#a3e635', '#facc15', '#f97316', '#dc2626'];
+
+function anillosDe(feature: any): [number, number][][] {
+  const g = feature?.geometry;
+  if (!g) return [];
+  const polis: number[][][][] = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  return polis.map((p) => p[0] as [number, number][]).filter((a) => Array.isArray(a) && a.length > 2);
+}
+
+async function piezaRural(corta: string, delitos: string | readonly string[] | null, ini?: string | null, fin?: string | null, aspecto = 1): Promise<string | undefined> {
+  const capa = corta === 'E-Purace'
+    ? await construirEstacionesRuralesDesdeJurisdiccion(['E-Purace', 'S-Purace'])
+    : (await construirEstacionRuralDesdeCuadrantes(corta)) ?? (await construirEstacionesRuralesDesdeJurisdiccion([corta]));
+  if (!capa || capa.features.length === 0) return undefined;
+  const puntos = corta === 'E-Purace' ? [] : await obtenerPuntosFiltrados(delitos, [corta], undefined, ini, fin);
+  return generarDataUrlPoligonoAislado({
+    feature: { type: 'FeatureCollection', features: capa.features }, puntos, colores: CALOR_MAPA_SEGURIDAD, etiquetas: [],
+    mostrarCalles: false, fondoCompleto: false, colorFondoPoligono: GRIS_MUNICIPIO, colorBorde: BORDE_MUNICIPIO, opacidadPoligono: 0,
+    opacidadCalor: 0.9, margen: 0.03, aspectoObjetivo: aspecto, anchoLienzo: 520,
+  });
+}
+
+/** Piezas del mapa general (cada una o undefined si no hay capa). */
+export async function generarPiezasMapaSeguridad(
+  delitos: string | readonly string[] | null, ini: string | null | undefined, fin: string | null | undefined,
+  flechas: import('../utils/barriosAfectados').FlechaBarrio[], aspectos: Record<PiezaMapaSeguridad, number>,
+): Promise<Record<PiezaMapaSeguridad, string | undefined>> {
+  const salida: Record<PiezaMapaSeguridad, string | undefined> = { popayan: undefined, purace: undefined, coconuco: undefined, timbio: undefined, sotara: undefined };
+  try {
+    // Popayán: municipio completo en gris (si la capa de jurisdicción lo trae) + casco urbano Norte/Sur en verde azulado.
+    const urbano = await construirEstacionDesdeCai('AMBAS');
+    const municipio = await construirEstacionesRuralesDesdeJurisdiccion(['E-Popayan', 'Popayan']);
+    const base = municipio?.features?.length ? municipio.features : urbano?.features ?? [];
+    if (base.length) {
+      const puntos = await obtenerPuntosFiltrados(delitos, ['E-Norte', 'E-Sur'], undefined, ini, fin);
+      const rellenos = municipio?.features?.length && urbano ? urbano.features.flatMap((f: any) => anillosDe(f)).map((a) => ({ anillos: [a], color: '#3f8f80', opacidad: 0.85 })) : [];
+      salida.popayan = await generarDataUrlPoligonoAislado({
+        feature: { type: 'FeatureCollection', features: base }, puntos, colores: CALOR_MAPA_SEGURIDAD, etiquetas: [],
+        mostrarCalles: false, fondoCompleto: false, colorFondoPoligono: municipio?.features?.length ? GRIS_MUNICIPIO : '#3f8f80', colorBorde: BORDE_MUNICIPIO,
+        opacidadPoligono: 0, opacidadCalor: 0.92, margen: 0.03, aspectoObjetivo: aspectos.popayan, anchoLienzo: 900, rellenos, flechas,
+      });
+    }
+  } catch (e) { console.warn('[Mapa de Seguridad] Popayán:', e); }
+  const rurales: [PiezaMapaSeguridad, string][] = [['timbio', 'E-Timbio'], ['coconuco', 'E-Coconuco'], ['sotara', 'E-Sotara'], ['purace', 'E-Purace']];
+  for (const [clave, corta] of rurales) {
+    try { salida[clave] = await piezaRural(corta, delitos, ini, fin, aspectos[clave]); } catch (e) { console.warn(`[Mapa de Seguridad] ${corta}:`, e); }
+  }
+  return salida;
+}

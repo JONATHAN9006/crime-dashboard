@@ -194,7 +194,9 @@ export interface ParametrosPdfTerritorial {
 
 /** Arma el PDF: índice → una lámina por unidad → anexos. Devuelve el número de páginas. */
 export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promise<{ paginas: number; laminas: number; omitidas: string[] }> {
-  const escudo = await imagenBase64('/assets/escudo-policia.png');
+  // Navidad: el escudo con gorro (recurso institucional), en PNG para jsPDF.
+  const conGorro = esNavidadActiva();
+  const escudo = await imagenBase64(conGorro ? '/assets/navidad/escudo-gorro.png' : '/assets/escudo-policia.png');
   const incluidas = p.secciones.map((s, i) => ({ s, img: p.laminas[i] })).filter((x) => x.img);
   const omitidas = p.secciones.filter((_, i) => !p.laminas[i]).map((s) => s.unidad);
   const anexosNodos = p.anexos?.nodos ?? [];
@@ -247,7 +249,7 @@ export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promis
     // Encabezado institucional
     pdf.setFillColor(...VERDE_OSC); pdf.rect(0, 0, PAG_W, 22, 'F');
     pdf.setFillColor(...LIMA); pdf.rect(0, 22, PAG_W, 0.9, 'F');
-    if (escudo) { try { pdf.addImage(escudo, 'PNG', 8, 3, 16, 16); } catch { /* sin escudo */ } }
+    if (escudo) { try { if (conGorro) pdf.addImage(escudo, 'PNG', 4.6, 1.2, 19.6, 19.6); else pdf.addImage(escudo, 'PNG', 8, 3, 16, 16); } catch { /* sin escudo */ } }
     pdf.setTextColor(255, 255, 255);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5);
     pdf.text('POLICÍA NACIONAL DE COLOMBIA', 28, 9.5);
