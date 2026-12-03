@@ -44,10 +44,11 @@ import { pedirClaveSesion, revisarErrorDeClave, MENSAJE_SIN_CLAVE } from '../uti
 // fecha (si la fecha final es posterior al corte, hasta el corte).
 // Zona de injerencia con varias comunas (ej. 2, 3 y 6): los delitos de la
 // comuna son la SUMA de esas comunas, delito por delito del aporte.
-// ¿Fue efectivo?: mismos delitos, mismas comunas, comparando los N días
-// después de la fecha final con los N días anteriores (N = hasta 90, o lo
-// que haya transcurrido hasta el corte). Efectivo = bajaron los casos.
-// Con menos de 7 días transcurridos: «En seguimiento».
+// ¿Fue efectivo?: mismos delitos, mismas comunas, UN MES antes de la fecha
+// de desarticulación frente a UN MES después (meses calendario: ej. fecha
+// final 30/06 → antes 30/05–29/06, después 01/07–30/07). Efectivo = bajaron
+// los casos. Mientras no se complete el mes posterior (según el corte de la
+// información): «En seguimiento».
 // ──────────────────────────────────────────────────────────────────────────
 
 const FUNCION_SUBIR_REGISTROS = '/.netlify/functions/subirRegistros';
@@ -103,7 +104,9 @@ interface FilaCalculada {
   /** Fecha a la que se miden MEPOY y comuna (fecha final, o el corte si es posterior). */
   fechaRef: Date | null;
   /** Efectividad: casos antes/después de la fecha final en las comunas (mismos delitos). */
-  efecto: { dias: number; antes: number; despues: number } | null;
+  efecto: { antes: number; despues: number; rangoAntes: [Date, Date]; rangoDespues: [Date, Date] } | null;
+  /** Mes posterior aún incompleto: hasta qué fecha llega. */
+  seguimientoHasta: Date | null;
   aporteTotal: number;
   comunaTotal: number;
   mepoyTotal: number;
@@ -121,14 +124,19 @@ function textoEfectividad(f: FilaCalculada): string {
 function Efectividad({ f }: { f: FilaCalculada }) {
   const t = textoEfectividad(f);
   if (!t) return null;
-  if (!f.efecto) return <p className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600" title="Aún no pasan 7 días desde la fecha final">En seguimiento</p>;
-  const { antes, despues, dias } = f.efecto;
+  if (!f.efecto) return <p className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600" title="Aún no se completa el mes posterior a la desarticulación">En seguimiento{f.seguimientoHasta ? ` hasta ${fechaCorta(f.seguimientoHasta)}` : ''}</p>;
+  const { antes, despues, rangoAntes, rangoDespues } = f.efecto;
   const v = antes > 0 ? ((despues - antes) / antes) * 100 : null;
   const ok = t === 'Efectivo';
   return (
-    <div className="mt-1" data-efectividad={t} title={`Mismos delitos y comunas: ${dias} días antes vs. ${dias} días después de la fecha final`}>
+    <div className="mt-1" data-efectividad={t} title="Mismos delitos y comunas: un mes antes vs. un mes después de la fecha de desarticulación">
       <p className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-extrabold ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{ok ? 'EFECTIVO' : 'NO EFECTIVO'}</p>
-      <p className="text-[10px] text-slate-500">{antes} → {despues} casos{v != null ? ` (${v > 0 ? '+' : ''}${formatDecimal(v, 1)} %)` : ''} · {dias} d antes/después</p>
+      <div className="mx-auto mt-0.5 grid w-max grid-cols-2 gap-x-2 text-[10px] leading-tight text-slate-600">
+        <span>Mes antes</span><span>Mes después</span>
+        <b className="text-[12px] text-[#102746]">{antes}</b><b className={`text-[12px] ${ok ? 'text-emerald-700' : 'text-rose-700'}`}>{despues}</b>
+        <span className="text-[9.5px] text-slate-400">{fechaCorta(rangoAntes[0]).slice(0, 5)}–{fechaCorta(rangoAntes[1]).slice(0, 5)}</span><span className="text-[9.5px] text-slate-400">{fechaCorta(rangoDespues[0]).slice(0, 5)}–{fechaCorta(rangoDespues[1]).slice(0, 5)}</span>
+      </div>
+      {v != null && <p className="text-[10px] font-semibold text-slate-500">{v > 0 ? '+' : ''}{formatDecimal(v, 1)} %</p>}
     </div>
   );
 }
@@ -452,7 +460,11 @@ export function Macri() {
         const refT = ff != null && corteT != null ? Math.min(ff, corteT) : ff ?? corteT;
         const fechaRef = refT != null ? new Date(refT) : null;
         const inicioAnio = fechaRef ? new Date(fechaRef.getFullYear(), 0, 1).getTime() : 0;
-        const diasEfecto = ff != null && corteT != null ? Math.min(90, Math.round((corteT - ff) / DIA)) : 0;
+        // Un mes calendario antes y después de la desarticulación.
+        const fd = o.fechaFinal;
+        const antesIni = fd ? new Date(fd.getFullYear(), fd.getMonth() - 1, fd.getDate()).getTime() : 0;
+        const despuesFin = fd ? new Date(fd.getFullYear(), fd.getMonth() + 1, fd.getDate()).getTime() : 0;
+        const mesCompleto = ff != null && corteT != null && despuesFin <= corteT;
         const enComunas = (delito: string, desde: number, hasta: number) => comunas.reduce((t, c) => t + contar(indice.porCai.get(`${delito}|CAI ${c}`), desde, hasta), 0);
         const base = delitoDashboard(o.delitoPrincipalTexto);
         const { items, noMedible } = interpretarAporte(s.aporte, base);
@@ -464,16 +476,17 @@ export function Macri() {
           aporte,
           mepoy: refT != null ? contar(indice.porDelito.get(delito), inicioAnio, refT) : 0,
           comuna: refT != null && comunas.length ? enComunas(delito, inicioAnio, refT) : null,
-          antes: ff != null && diasEfecto >= 7 && comunas.length ? enComunas(delito, ff - diasEfecto * DIA, ff - DIA) : null,
-          despues: ff != null && diasEfecto >= 7 && comunas.length ? enComunas(delito, ff + DIA, ff + diasEfecto * DIA) : null,
+          antes: ff != null && mesCompleto && comunas.length ? enComunas(delito, antesIni, ff - DIA) : null,
+          despues: ff != null && mesCompleto && comunas.length ? enComunas(delito, ff + DIA, despuesFin) : null,
         }));
         const conAporte = delitos.filter((d) => d.aporte != null);
         const medibles = conAporte.length ? conAporte : delitos;
-        const efecto = diasEfecto >= 7 && comunas.length && medibles.length
-          ? { dias: diasEfecto, antes: medibles.reduce((t, d) => t + (d.antes ?? 0), 0), despues: medibles.reduce((t, d) => t + (d.despues ?? 0), 0) }
+        const efecto = ff != null && mesCompleto && comunas.length && medibles.length
+          ? { antes: medibles.reduce((t, d) => t + (d.antes ?? 0), 0), despues: medibles.reduce((t, d) => t + (d.despues ?? 0), 0), rangoAntes: [new Date(antesIni), new Date(ff - DIA)] as [Date, Date], rangoDespues: [new Date(ff + DIA), new Date(despuesFin)] as [Date, Date] }
           : null;
+        const seguimientoHasta = ff != null && !mesCompleto ? new Date(despuesFin) : null;
         return {
-          o, s, zonaTexto, comuna, comunas, fechaRef, efecto, delitos, noMedible,
+          o, s, zonaTexto, comuna, comunas, fechaRef, efecto, seguimientoHasta, delitos, noMedible,
           sinEquivalente: delitos.length === 0,
           aporteTotal: conAporte.reduce((a, d) => a + (d.aporte ?? 0), 0),
           comunaTotal: conAporte.reduce((a, d) => a + (d.comuna ?? 0), 0),
@@ -527,7 +540,7 @@ export function Macri() {
   }, [filasFiltradas, filtroEstado, filtroAlerta, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function descargarExcel() {
-    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO EN REDUCCIÓN (COMUNA)', 'IMPACTO MEPOY', 'FECHA DE REFERENCIA', 'CASOS ANTES', 'CASOS DESPUÉS', 'RESULTADO'];
+    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO EN REDUCCIÓN (COMUNA)', 'IMPACTO MEPOY', 'FECHA DE REFERENCIA', 'CASOS MES ANTES', 'CASOS MES DESPUÉS', 'RESULTADO'];
     const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', ''];
     const datos = visibles.map((f) => [
       fechaCorta(f.o.fechaFinal), f.o.estadoActual, f.o.grupo, f.o.nombreObjetivo, f.o.delitoPrincipalTexto, f.o.estrategia,
@@ -538,8 +551,8 @@ export function Macri() {
       f.aporteTotal > 0 && f.comunaTotal > 0 ? pct(f.aporteTotal, f.comunaTotal) : '',
       f.aporteTotal > 0 && f.mepoyTotal > 0 ? pct(f.aporteTotal, f.mepoyTotal) : '',
       fechaCorta(f.fechaRef),
-      f.efecto ? `${f.efecto.antes} (${f.efecto.dias} días antes)` : '',
-      f.efecto ? `${f.efecto.despues} (${f.efecto.dias} días después)` : '',
+      f.efecto ? `${f.efecto.antes} (${fechaCorta(f.efecto.rangoAntes[0])} a ${fechaCorta(f.efecto.rangoAntes[1])})` : '',
+      f.efecto ? `${f.efecto.despues} (${fechaCorta(f.efecto.rangoDespues[0])} a ${fechaCorta(f.efecto.rangoDespues[1])})` : '',
       textoEfectividad(f),
     ]);
     const hoja = XLSX.utils.aoa_to_sheet([enc1, enc2, ...datos]);
@@ -888,7 +901,7 @@ export function Macri() {
             <div className="m-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-[#f4f7fa] px-3 py-2 text-[11px] text-slate-500">
               <Info size={14} className="mt-[1px] shrink-0 text-[#2f7de1]" />
               <p>
-                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Efectivo = en esas comunas y delitos bajaron los casos en los días después de la fecha final frente al mismo número de días antes (hasta 90; «En seguimiento» si aún no pasan 7 días).
+                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Efectividad: en esas comunas y delitos se comparan los casos del mes anterior a la desarticulación con los del mes siguiente; Efectivo = bajaron. «En seguimiento» mientras no se complete el mes siguiente.
                 Comuna N se cruza con CAI N de la base de Delictividad. Se cumple, Prórroga, Zona y Aporte se diligencian aquí y se guardan con el botón “Guardar”.
               </p>
             </div>
