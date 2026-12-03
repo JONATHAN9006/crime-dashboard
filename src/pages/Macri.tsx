@@ -12,7 +12,7 @@ import { IconoTitulo } from '../components/rnmc/RankingRnmc';
 import { Top5Dona } from '../components/resumen/BloquesResumen';
 import { useData } from '../context/DataContext';
 import { obtenerConfig } from '../config';
-import { leerMatrizMacri, interpretarAporte, delitoDashboard, extraerComuna, type ObjetivoMacri } from '../data/macriParser';
+import { leerMatrizMacri, interpretarAporte, delitoDashboard, extraerComunas, type ObjetivoMacri } from '../data/macriParser';
 import {
   guardarMacriLocal, cargarMacriLocal, descargarMacriSupabase, subirMacriSupabase, subirSeguimientoSupabase, compararCargas,
   type SeguimientoMacri, type ResumenCarga,
@@ -38,6 +38,16 @@ import { pedirClaveSesion, revisarErrorDeClave, MENSAJE_SIN_CLAVE } from '../uti
 //  · Impacto en reducción: aporte ÷ delitos de la comuna = qué parte de lo
 //    que pasa en la comuna se le atribuye al objetivo (lo que se reduciría
 //    al neutralizarlo); debajo, el mismo aporte ÷ delictividad MEPOY.
+//
+// Fecha de referencia = FECHA FINAL del objetivo (cuando se desarticuló la
+// estructura): MEPOY y comuna se cuentan del 1 de enero de ese año a esa
+// fecha (si la fecha final es posterior al corte, hasta el corte).
+// Zona de injerencia con varias comunas (ej. 2, 3 y 6): los delitos de la
+// comuna son la SUMA de esas comunas, delito por delito del aporte.
+// ¿Fue efectivo?: mismos delitos, mismas comunas, comparando los N días
+// después de la fecha final con los N días anteriores (N = hasta 90, o lo
+// que haya transcurrido hasta el corte). Efectivo = bajaron los casos.
+// Con menos de 7 días transcurridos: «En seguimiento».
 // ──────────────────────────────────────────────────────────────────────────
 
 const FUNCION_SUBIR_REGISTROS = '/.netlify/functions/subirRegistros';
@@ -88,13 +98,62 @@ interface FilaCalculada {
   s: SeguimientoMacri;
   zonaTexto: string;
   comuna: number | null;
-  delitos: { delito: string; mepoy: number; comuna: number | null; aporte: number | null }[];
+  delitos: { delito: string; mepoy: number; comuna: number | null; aporte: number | null; antes: number | null; despues: number | null }[];
+  comunas: number[];
+  /** Fecha a la que se miden MEPOY y comuna (fecha final, o el corte si es posterior). */
+  fechaRef: Date | null;
+  /** Efectividad: casos antes/después de la fecha final en las comunas (mismos delitos). */
+  efecto: { dias: number; antes: number; despues: number } | null;
   aporteTotal: number;
   comunaTotal: number;
   mepoyTotal: number;
   noMedible: string | null;
   sinEquivalente: boolean;
   dias: number | null;
+}
+
+// ── Efectividad (antes / después de la fecha final, en las comunas) ───────
+function textoEfectividad(f: FilaCalculada): string {
+  if (!f.o.fechaFinal || f.comunas.length === 0 || f.delitos.length === 0) return '';
+  if (!f.efecto) return 'En seguimiento';
+  return f.efecto.despues < f.efecto.antes ? 'Efectivo' : 'No efectivo';
+}
+function Efectividad({ f }: { f: FilaCalculada }) {
+  const t = textoEfectividad(f);
+  if (!t) return null;
+  if (!f.efecto) return <p className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600" title="Aún no pasan 7 días desde la fecha final">En seguimiento</p>;
+  const { antes, despues, dias } = f.efecto;
+  const v = antes > 0 ? ((despues - antes) / antes) * 100 : null;
+  const ok = t === 'Efectivo';
+  return (
+    <div className="mt-1" data-efectividad={t} title={`Mismos delitos y comunas: ${dias} días antes vs. ${dias} días después de la fecha final`}>
+      <p className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-extrabold ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{ok ? 'EFECTIVO' : 'NO EFECTIVO'}</p>
+      <p className="text-[10px] text-slate-500">{antes} → {despues} casos{v != null ? ` (${v > 0 ? '+' : ''}${formatDecimal(v, 1)} %)` : ''} · {dias} d antes/después</p>
+    </div>
+  );
+}
+
+/** Zona de injerencia: una o varias comunas (ej. 2, 3 y 6). */
+function SelectorComunas({ comunas, texto, onChange }: { comunas: number[]; texto: string; onChange: (c: number[]) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const etiqueta = comunas.length === 0 ? (texto || 'Sin zona') : comunas.length === 1 ? `Comuna ${comunas[0]}` : `Comunas ${comunas.join(', ')}`;
+  return (
+    <div className="relative" data-selector-comunas>
+      <button type="button" onClick={() => setAbierto((a) => !a)} className={`w-[130px] truncate rounded-md border px-2 py-1 text-left text-[12px] ${comunas.length === 0 ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-300 bg-white text-[#102746]'}`} title={etiqueta}>{etiqueta} ▾</button>
+      {abierto && (
+        <div className="absolute left-0 top-full z-30 mt-1 w-[150px] rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl">
+          <p className="px-1 pb-1 text-[10px] font-semibold text-slate-500">Marque una o varias</p>
+          {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => (
+            <label key={n} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-[12px] hover:bg-slate-50">
+              <input type="checkbox" checked={comunas.includes(n)} onChange={() => onChange(comunas.includes(n) ? comunas.filter((c) => c !== n) : [...comunas, n].sort((a, b) => a - b))} />
+              Comuna {n}
+            </label>
+          ))}
+          <button type="button" onClick={() => setAbierto(false)} className="mt-1 w-full rounded bg-[#102746] py-1 text-[11px] font-semibold text-white">Listo</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ── Celdas editables ─────────────────────────────────────────────────────
@@ -152,7 +211,7 @@ const GETTERS_MACRI: Record<keyof FiltrosMacri, (f: FilaCalculada) => string> = 
   grupo: (f) => f.o.grupo,
   delito: (f) => f.o.delitoPrincipal,
   estrategia: (f) => f.o.estrategia,
-  zona: (f) => (f.comuna != null ? `Comuna ${f.comuna}` : 'Sin zona'),
+  zona: (f) => (f.comunas.length ? f.comunas.map((c) => `Comuna ${c}`).join(', ') : 'Sin zona'),
   cumplimiento: (f) => (f.s.seCumple === 'SI' ? 'Se cumple' : f.s.seCumple === 'NO' ? 'No se cumple' : 'Sin evaluar'),
 };
 function cumpleFiltros(f: FilaCalculada, filtros: FiltrosMacri, omitir?: keyof FiltrosMacri): boolean {
@@ -353,20 +412,29 @@ export function Macri() {
 
   // ── Delictividad: año de la fecha de corte, 1 de enero → corte ─────────
   const corte = useMemo(() => meta?.fechaMaxParametro ?? meta?.fechaMax ?? null, [meta]);
-  const conteos = useMemo(() => {
-    const mepoy = new Map<string, number>();
-    const porCai = new Map<string, number>();
-    if (!corte) return { mepoy, porCai };
-    const anio = corte.getFullYear();
-    const limite = new Date(corte.getFullYear(), corte.getMonth(), corte.getDate(), 23, 59, 59);
+  // Índice de fechas (día) por delito y por delito+CAI, para contar en
+  // cualquier rango de fechas sin recorrer la base en cada fila.
+  const indice = useMemo(() => {
+    const porDelito = new Map<string, number[]>();
+    const porCai = new Map<string, number[]>();
+    const meter = (m: Map<string, number[]>, k: string, t: number, n: number) => { const a = m.get(k) ?? []; for (let i = 0; i < n; i++) a.push(t); m.set(k, a); };
     for (const r of records) {
-      if (r.anio !== anio || !r.fecha || r.fecha > limite) continue;
+      if (!r.fecha) continue;
+      const t = new Date(r.fecha.getFullYear(), r.fecha.getMonth(), r.fecha.getDate()).getTime();
       const n = r.cantidad || 1;
-      mepoy.set(r.delito, (mepoy.get(r.delito) || 0) + n);
-      porCai.set(`${r.delito}|${r.cai}`, (porCai.get(`${r.delito}|${r.cai}`) || 0) + n);
+      meter(porDelito, r.delito, t, n);
+      meter(porCai, `${r.delito}|${r.cai}`, t, n);
     }
-    return { mepoy, porCai };
-  }, [records, corte]);
+    for (const a of porDelito.values()) a.sort((x, y) => x - y);
+    for (const a of porCai.values()) a.sort((x, y) => x - y);
+    return { porDelito, porCai };
+  }, [records]);
+  /** Casos en [desde, hasta] (días, inclusive). */
+  const contar = (arr: number[] | undefined, desde: number, hasta: number) => {
+    if (!arr || !arr.length) return 0;
+    const lb = (v: number) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; };
+    return lb(hasta + 1) - lb(desde);
+  };
 
   const filas: FilaCalculada[] = useMemo(() => {
     if (!objetivos) return [];
@@ -374,7 +442,18 @@ export function Macri() {
       .map((o) => {
         const s = borrador[o.__id] ?? seguimiento[o.__id] ?? seguimientoInicial(o);
         const zonaTexto = s.zonaTexto ?? o.zonaTexto;
-        const comuna = s.zonaTexto != null ? extraerComuna(s.zonaTexto) : o.comuna;
+        const comunasTxt = extraerComunas(zonaTexto);
+        const comunas = comunasTxt.length ? comunasTxt : o.comuna != null && s.zonaTexto == null ? [o.comuna] : [];
+        const comuna = comunas[0] ?? null;
+        // Fecha de referencia: fecha final (desarticulación); si es posterior al corte, el corte.
+        const DIA = 86400000;
+        const corteT = corte ? new Date(corte.getFullYear(), corte.getMonth(), corte.getDate()).getTime() : null;
+        const ff = o.fechaFinal ? new Date(o.fechaFinal.getFullYear(), o.fechaFinal.getMonth(), o.fechaFinal.getDate()).getTime() : null;
+        const refT = ff != null && corteT != null ? Math.min(ff, corteT) : ff ?? corteT;
+        const fechaRef = refT != null ? new Date(refT) : null;
+        const inicioAnio = fechaRef ? new Date(fechaRef.getFullYear(), 0, 1).getTime() : 0;
+        const diasEfecto = ff != null && corteT != null ? Math.min(90, Math.round((corteT - ff) / DIA)) : 0;
+        const enComunas = (delito: string, desde: number, hasta: number) => comunas.reduce((t, c) => t + contar(indice.porCai.get(`${delito}|CAI ${c}`), desde, hasta), 0);
         const base = delitoDashboard(o.delitoPrincipalTexto);
         const { items, noMedible } = interpretarAporte(s.aporte, base);
         const porDelito = new Map<string, number | null>();
@@ -383,12 +462,18 @@ export function Macri() {
         const delitos = Array.from(porDelito.entries()).map(([delito, aporte]) => ({
           delito,
           aporte,
-          mepoy: conteos.mepoy.get(delito) ?? 0,
-          comuna: comuna != null ? conteos.porCai.get(`${delito}|CAI ${comuna}`) ?? 0 : null,
+          mepoy: refT != null ? contar(indice.porDelito.get(delito), inicioAnio, refT) : 0,
+          comuna: refT != null && comunas.length ? enComunas(delito, inicioAnio, refT) : null,
+          antes: ff != null && diasEfecto >= 7 && comunas.length ? enComunas(delito, ff - diasEfecto * DIA, ff - DIA) : null,
+          despues: ff != null && diasEfecto >= 7 && comunas.length ? enComunas(delito, ff + DIA, ff + diasEfecto * DIA) : null,
         }));
         const conAporte = delitos.filter((d) => d.aporte != null);
+        const medibles = conAporte.length ? conAporte : delitos;
+        const efecto = diasEfecto >= 7 && comunas.length && medibles.length
+          ? { dias: diasEfecto, antes: medibles.reduce((t, d) => t + (d.antes ?? 0), 0), despues: medibles.reduce((t, d) => t + (d.despues ?? 0), 0) }
+          : null;
         return {
-          o, s, zonaTexto, comuna, delitos, noMedible,
+          o, s, zonaTexto, comuna, comunas, fechaRef, efecto, delitos, noMedible,
           sinEquivalente: delitos.length === 0,
           aporteTotal: conAporte.reduce((a, d) => a + (d.aporte ?? 0), 0),
           comunaTotal: conAporte.reduce((a, d) => a + (d.comuna ?? 0), 0),
@@ -397,7 +482,7 @@ export function Macri() {
         };
       })
       .sort((a, b) => (a.o.fechaFinal?.getTime() ?? Infinity) - (b.o.fechaFinal?.getTime() ?? Infinity) || a.o.nombreObjetivo.localeCompare(b.o.nombreObjetivo, 'es'));
-  }, [objetivos, seguimiento, borrador, conteos]);
+  }, [objetivos, seguimiento, borrador, indice, corte]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const opcionesFiltro = useMemo(() => {
     const o = {} as Record<keyof FiltrosMacri, string[]>;
@@ -442,8 +527,8 @@ export function Macri() {
   }, [filasFiltradas, filtroEstado, filtroAlerta, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function descargarExcel() {
-    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO EN REDUCCIÓN (COMUNA)', 'IMPACTO MEPOY'];
-    const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', ''];
+    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO EN REDUCCIÓN (COMUNA)', 'IMPACTO MEPOY', 'FECHA DE REFERENCIA', 'CASOS ANTES', 'CASOS DESPUÉS', 'RESULTADO'];
+    const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', ''];
     const datos = visibles.map((f) => [
       fechaCorta(f.o.fechaFinal), f.o.estadoActual, f.o.grupo, f.o.nombreObjetivo, f.o.delitoPrincipalTexto, f.o.estrategia,
       f.s.seCumple === 'SI' ? 'X' : '', f.s.seCumple === 'NO' ? 'X' : '', f.s.prorroga ? 'X' : '', f.zonaTexto,
@@ -452,13 +537,17 @@ export function Macri() {
       f.s.aporte,
       f.aporteTotal > 0 && f.comunaTotal > 0 ? pct(f.aporteTotal, f.comunaTotal) : '',
       f.aporteTotal > 0 && f.mepoyTotal > 0 ? pct(f.aporteTotal, f.mepoyTotal) : '',
+      fechaCorta(f.fechaRef),
+      f.efecto ? `${f.efecto.antes} (${f.efecto.dias} días antes)` : '',
+      f.efecto ? `${f.efecto.despues} (${f.efecto.dias} días después)` : '',
+      textoEfectividad(f),
     ]);
     const hoja = XLSX.utils.aoa_to_sheet([enc1, enc2, ...datos]);
     hoja['!merges'] = [
-      ...[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
+      ...[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
       { s: { r: 0, c: 6 }, e: { r: 0, c: 7 } },
     ];
-    hoja['!cols'] = [12, 20, 10, 24, 40, 12, 5, 5, 9, 16, 22, 22, 22, 14, 12].map((wch) => ({ wch }));
+    hoja['!cols'] = [12, 20, 10, 24, 40, 12, 5, 5, 9, 16, 22, 22, 22, 14, 12, 12, 18, 18, 16].map((wch) => ({ wch }));
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, 'Seguimiento GIOC');
     XLSX.writeFile(libro, `seguimiento_GIOC_MEPOY_${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -748,18 +837,12 @@ export function Macri() {
                         </td>
                         {visible('zona') && (
                           <td className="px-2 py-2">
-                            <select
-                              value={f.comuna != null ? String(f.comuna) : ''}
-                              onChange={(e) => editar(f.o, { zonaTexto: e.target.value ? `Comuna ${e.target.value}` : '' })}
-                              className={`w-[118px] rounded-md border px-2 py-1 text-[12px] ${f.comuna == null ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-300 bg-white text-[#102746]'}`}
-                            >
-                              <option value="">{f.zonaTexto && f.comuna == null ? f.zonaTexto : 'Sin zona'}</option>
-                              {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>Comuna {n}</option>)}
-                            </select>
+                            <SelectorComunas comunas={f.comunas} texto={f.zonaTexto} onChange={(cs) => editar(f.o, { zonaTexto: cs.length ? `Comuna ${cs.join(', ')}` : '' })} />
                           </td>
                         )}
                         {visible('mepoy') && (
                           <td className="bg-[#eef8f4] px-2 py-2">
+                            {f.fechaRef && f.delitos.length > 0 && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">a {fechaCorta(f.fechaRef)}</p>}
                             {f.delitos.length === 0 ? <span className="text-slate-400" title="El delito principal no existe en la base de Delictividad">n/a</span> : f.delitos.map((d) => (
                               <p key={d.delito} className="whitespace-nowrap"><span className="text-slate-500">{d.delito}</span> <b className="text-[#102746]">{formatNumero(d.mepoy)}</b></p>
                             ))}
@@ -767,7 +850,8 @@ export function Macri() {
                         )}
                         {visible('comuna') && (
                           <td className="bg-[#eef8f4] px-2 py-2">
-                            {f.delitos.length === 0 ? <span className="text-slate-400">n/a</span> : f.comuna == null ? <span className="text-amber-600">sin zona</span> : f.delitos.map((d) => (
+                            {f.delitos.length > 0 && f.comunas.length > 0 && f.fechaRef && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">{f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : `Comuna ${f.comunas[0]}`} · a {fechaCorta(f.fechaRef)}</p>}
+                            {f.delitos.length === 0 ? <span className="text-slate-400">n/a</span> : f.comunas.length === 0 ? <span className="text-amber-600">sin zona</span> : f.delitos.map((d) => (
                               <p key={d.delito} className="whitespace-nowrap"><span className="text-slate-500">{d.delito}</span> <b className="text-[#102746]">{formatNumero(d.comuna ?? 0)}</b></p>
                             ))}
                           </td>
@@ -778,13 +862,14 @@ export function Macri() {
                             {reduccion != null ? (
                               <div>
                                 <p className="text-[17px] font-extrabold leading-tight text-[#006F68]">{formatDecimal(reduccion, 1)}%</p>
-                                <p className="text-[10.5px] text-slate-600">{f.aporteTotal} de {formatNumero(f.comunaTotal)} en la comuna</p>
+                                <p className="text-[10.5px] text-slate-600">{f.aporteTotal} de {formatNumero(f.comunaTotal)} en {f.comunas.length > 1 ? `las comunas ${f.comunas.join(', ')}` : 'la comuna'}</p>
                                 <p className="text-[10px] text-slate-400">MEPOY: {pct(f.aporteTotal, f.mepoyTotal)}</p>
                                 {reduccion > 100 && <p className="text-[10px] font-semibold text-rose-600">aporte mayor que lo registrado</p>}
+                                <Efectividad f={f} />
                               </div>
                             ) : f.noMedible ? (
                               <span className="text-[10px] text-slate-500" title="Resultado no medible en casos de delictividad">{f.noMedible}</span>
-                            ) : f.aporteTotal > 0 && f.comuna == null ? (
+                            ) : f.aporteTotal > 0 && f.comunas.length === 0 ? (
                               <span className="text-[10.5px] text-amber-600">asigna zona</span>
                             ) : (
                               <span className="text-slate-300">—</span>
@@ -803,7 +888,7 @@ export function Macri() {
             <div className="m-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-[#f4f7fa] px-3 py-2 text-[11px] text-slate-500">
               <Info size={14} className="mt-[1px] shrink-0 text-[#2f7de1]" />
               <p>
-                Impacto en reducción = aporte en casos ÷ delitos de ese tipo en la comuna (lo que se reduciría al neutralizar el objetivo); debajo, el mismo aporte frente a toda la MEPOY.
+                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Efectivo = en esas comunas y delitos bajaron los casos en los días después de la fecha final frente al mismo número de días antes (hasta 90; «En seguimiento» si aún no pasan 7 días).
                 Comuna N se cruza con CAI N de la base de Delictividad. Se cumple, Prórroga, Zona y Aporte se diligencian aquí y se guardan con el botón “Guardar”.
               </p>
             </div>

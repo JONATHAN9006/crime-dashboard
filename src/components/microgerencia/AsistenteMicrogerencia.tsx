@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GorroNavideno, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
+import { EscudoConGorro, GuirnaldaNavidad, useNavidad } from '../temporada/DecoracionNavidad';
 import {
   AlertCircle, Map as MapIcon, ArrowLeft, ArrowRight, BarChart3, Building2, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight,
   ChevronUp, ClipboardList, Download, FileText, ImageDown, Info, Layers, Loader2, MapPin, Search, ShieldCheck, Trash2,
@@ -50,6 +50,8 @@ interface EstadoAsistente {
   delitosAnalisis: string[];
   /** Hoja 2 de Delictividad: matriz de calor por hora o por franja horaria. */
   vistaMatriz: 'hora' | 'franja';
+  /** Mapa de Seguridad del Territorio: el sistema redacta el análisis descriptivo general. */
+  analisisMapa: boolean;
 }
 
 type Accion =
@@ -62,6 +64,7 @@ type Accion =
   | { tipo: 'mover'; valor: string; paso: -1 | 1 }
   | { tipo: 'periodo'; anio?: string; meses?: string[]; fechaInicial?: string; fechaFinal?: string }
   | { tipo: 'vistaMatriz'; vista: 'hora' | 'franja' }
+  | { tipo: 'analisisMapa'; valor: boolean }
   | { tipo: 'diaadia'; anios?: string[]; meses?: string[] };
 
 const ETIQUETA_ESTACION: Record<string, string> = {
@@ -89,6 +92,7 @@ function reducir(e: EstadoAsistente, a: Accion): EstadoAsistente {
       return { ...e, delitosAnalisis: l };
     }
     case 'vistaMatriz': return { ...e, vistaMatriz: a.vista };
+    case 'analisisMapa': return { ...e, analisisMapa: a.valor };
     case 'diaadia': return { ...e, ...(a.anios ? { ddAnios: a.anios } : {}), ...(a.meses ? { ddMeses: a.meses } : {}) };
     case 'periodo': return { ...e, ...(a.anio !== undefined ? { anio: a.anio } : {}), ...(a.meses !== undefined ? { meses: a.meses } : {}), ...(a.fechaInicial !== undefined ? { fechaInicial: a.fechaInicial } : {}), ...(a.fechaFinal !== undefined ? { fechaFinal: a.fechaFinal } : {}) };
   }
@@ -259,6 +263,7 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
     // Un solo lugar para elegir delitos: el paso «Fuentes y delito».
     delitosAnalisis: [...filters.delito],
     vistaMatriz: 'hora',
+    analisisMapa: true,
   }));
 
   const ajustes = useMemo<AjustesMicrogerencia>(() => ({
@@ -332,7 +337,7 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
       // Delictiva sin delito = microgerencia general (hojas 1 y 2).
       if (datos && e.fuentes.includes('delictividad') && !hayDelitos) out.push(...seccionesDelInforme(datos, [h.nodo], 'delictividad', e.vistaMatriz));
       // Producto N.º 2 «Mapa de Seguridad del Territorio» (sus 15 delitos fijos; no depende del delito elegido).
-      if (datos && e.fuentes.includes('mapaseguridad')) out.push(seccionMapaSeguridad(datos, h.nodo));
+      if (datos && e.fuentes.includes('mapaseguridad')) out.push(seccionMapaSeguridad(datos, h.nodo, e.analisisMapa));
       // Día a Día: enseguida de Delictividad (una hoja por mes elegido).
       if (datos && e.fuentes.includes('diaadia') && diaADia) for (const m of diaADia.meses) out.push(seccionDiaADia(datos, h.nodo, m, diaADia.registros, diaADia.corte, diaADia.columna));
       if (datosOperatividad && e.fuentes.includes('operatividad')) {
@@ -345,7 +350,7 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
       if (datos && laminasDelito) for (const d of e.delitosAnalisis) out.push(seccionDelito(datos, h.nodo, d));
     }
     return out;
-  }, [datos, datosOperatividad, hojas, e.fuentes, e.delitosAnalisis, e.vistaMatriz, diaADia]);
+  }, [datos, datosOperatividad, hojas, e.fuentes, e.delitosAnalisis, e.vistaMatriz, e.analisisMapa, diaADia]);
 
   const usaHojas = e.fuentes.length > 0 || e.delitosAnalisis.length > 0;
   const errores: (string | null)[] = [
@@ -455,8 +460,9 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
         {/* ENCABEZADO */}
         <div className="relative shrink-0 bg-gradient-to-r from-[#0a3a2c] via-[#0d4636] to-[#0a3a2c] px-4 pb-3 pt-3 text-white sm:px-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-[2px] ring-2 ring-[#9fdc3a]/50">
+            <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-[2px] ring-2 ring-[#9fdc3a]/50 ${navidad ? 'ml-1 mt-2' : ''}`}>
               <img src="/assets/escudo-policia.png" alt="Escudo Policía Nacional" className="h-full w-full rounded-full object-contain" />
+              {navidad && <EscudoConGorro />}
             </span>
             <div className="min-w-0 leading-tight">
               <p className="text-[12px] font-bold tracking-wide">POLICÍA NACIONAL DE COLOMBIA</p>
@@ -466,7 +472,6 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
           </div>
           <h2 className="mt-1 text-center text-[19px] font-extrabold sm:text-[24px]">Microgerencia y Proyección Delictiva <span className="text-[#9fdc3a]">MEPOY</span></h2>
           <p className="text-center text-[12.5px] text-white/85 sm:text-[13.5px]">Configura tu informe</p>
-          {navidad && <GorroNavideno ancho={26} className="absolute -rotate-[18deg]" style={{ left: 8, top: 4 }} />}
           {navidad && <div className="absolute bottom-0 left-0 w-full"><GuirnaldaNavidad alto={10} /></div>}
         </div>
 
@@ -568,6 +573,15 @@ function PasoFuentes({ e, despachar, delitos, anios }: PropsPaso & { delitos: st
       </div>
 
       {e.fuentes.includes('diaadia') && <div className="mt-3"><SelectorDiaADia e={e} despachar={despachar} anios={anios} /></div>}
+      {e.fuentes.includes('mapaseguridad') && (
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-3" data-opcion-analisis-mapa>
+          <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[#0f5f57]" checked={e.analisisMapa} onChange={(ev) => despachar({ tipo: 'analisisMapa', valor: ev.target.checked })} />
+          <span>
+            <span className="block text-[14px] font-bold text-[#10233f]">Mapa de Seguridad: análisis descriptivo general</span>
+            <span className="block text-[12px] text-slate-500">El sistema redacta, con las cifras de la lámina, el resumen de los delitos (variación, mayor aporte, incrementos, reducciones, proyección y barrios). Va abajo a la derecha.</span>
+          </span>
+        </label>
+      )}
 
       <section className="mt-4 rounded-xl border-2 border-slate-200 p-3" data-seccion-delitos>
         <div className="mb-2 flex flex-wrap items-center gap-2">

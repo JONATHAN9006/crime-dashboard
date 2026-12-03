@@ -33,6 +33,8 @@ export interface SeccionTerritorial {
   diaADia?: { anio: number; mes: number; registros: CrimeRecord[]; corteDatos: Date; columnaIngreso: string | null };
   /** Hoja 2: vista de la matriz de calor (por hora o por franja). */
   vistaMatriz?: 'hora' | 'franja';
+  /** Mapa de Seguridad del Territorio: incluir el análisis descriptivo general. */
+  conAnalisis?: boolean;
   /** Solo en «delito»: el delito analizado en la lámina. */
   delito?: string;
   nodo: NodoMicrogerencia;
@@ -62,12 +64,12 @@ export function seccionDelito(datos: DatosMicrogerencia, nodo: NodoMicrogerencia
 }
 
 /** Producto N.º 2 «Mapa de Seguridad del Territorio» de una unidad (sin datos de los 15 delitos: no se genera). */
-export function seccionMapaSeguridad(datos: DatosMicrogerencia, nodo: NodoMicrogerencia): SeccionTerritorial {
+export function seccionMapaSeguridad(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, conAnalisis = true): SeccionTerritorial {
   const esGeneral = nodo === datos.general;
   const reg = datos.registros;
   const pred = esGeneral ? () => true : predicadoDeNodo(nodo);
   const hay = !!reg && [reg.completo, reg.anterior, reg.actual].some((l) => l.some((r) => indiceDelitoMapa(r.delito) >= 0 && pred(r)));
-  return { grupo: 'Mapa de seguridad del territorio', datos, fuente: 'mapaseguridad', nodo, esGeneral, unidad: etiquetaUnidad(nodo, esGeneral), sinInformacion: !hay };
+  return { grupo: 'Mapa de seguridad del territorio', datos, fuente: 'mapaseguridad', nodo, esGeneral, unidad: etiquetaUnidad(nodo, esGeneral), sinInformacion: !hay, conAnalisis };
 }
 
 /** Día a Día de una unidad y un mes (registros ya filtrados salvo cobertura). */
@@ -128,7 +130,7 @@ export async function capturarLaminas(
         raiz.render(s.fuente === 'delito' && s.delito
           ? <LaminaDelito key={`${i}-${s.delito}-${s.unidad}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} delito={s.delito} />
           : s.fuente === 'mapaseguridad'
-          ? <LaminaMapaSeguridad key={`${i}-${s.fuente}-${s.unidad}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} />
+          ? <LaminaMapaSeguridad key={`${i}-${s.fuente}-${s.unidad}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} conAnalisis={s.conAnalisis !== false} />
           : s.fuente === 'diaadia' && s.diaADia
           ? <LaminaDiaADia key={`${i}-${s.fuente}-${s.unidad}-${s.diaADia.mes}`} ref={(n) => { el = n; }} {...s.diaADia} nodo={s.nodo} esGeneral={s.esGeneral} unidad={s.unidad} />
           : s.fuente === 'variables'
@@ -192,7 +194,9 @@ export interface ParametrosPdfTerritorial {
 
 /** Arma el PDF: índice → una lámina por unidad → anexos. Devuelve el número de páginas. */
 export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promise<{ paginas: number; laminas: number; omitidas: string[] }> {
-  const escudo = await imagenBase64('/assets/escudo-policia.png');
+  // Navidad: el escudo con gorro (recurso institucional), en PNG para jsPDF.
+  const conGorro = esNavidadActiva();
+  const escudo = await imagenBase64(conGorro ? '/assets/navidad/escudo-gorro.png' : '/assets/escudo-policia.png');
   const incluidas = p.secciones.map((s, i) => ({ s, img: p.laminas[i] })).filter((x) => x.img);
   const omitidas = p.secciones.filter((_, i) => !p.laminas[i]).map((s) => s.unidad);
   const anexosNodos = p.anexos?.nodos ?? [];
@@ -245,7 +249,7 @@ export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promis
     // Encabezado institucional
     pdf.setFillColor(...VERDE_OSC); pdf.rect(0, 0, PAG_W, 22, 'F');
     pdf.setFillColor(...LIMA); pdf.rect(0, 22, PAG_W, 0.9, 'F');
-    if (escudo) { try { pdf.addImage(escudo, 'PNG', 8, 3, 16, 16); } catch { /* sin escudo */ } }
+    if (escudo) { try { if (conGorro) pdf.addImage(escudo, 'PNG', 4.6, 1.2, 19.6, 19.6); else pdf.addImage(escudo, 'PNG', 8, 3, 16, 16); } catch { /* sin escudo */ } }
     pdf.setTextColor(255, 255, 255);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5);
     pdf.text('POLICÍA NACIONAL DE COLOMBIA', 28, 9.5);

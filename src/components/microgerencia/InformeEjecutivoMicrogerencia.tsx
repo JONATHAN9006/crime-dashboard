@@ -1,5 +1,5 @@
 import { esNavidadActiva } from '../../config/temporadas';
-import { CoposNieve, GorroNavideno, GuirnaldaNavidad } from '../temporada/DecoracionNavidad';
+import { CoposNieve, EscudoConGorro, GuirnaldaNavidad } from '../temporada/DecoracionNavidad';
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '@fontsource-variable/roboto-condensed/index.css';
 import urlFuenteLamina from '@fontsource-variable/roboto-condensed/files/roboto-condensed-latin-wght-normal.woff2?url';
@@ -224,15 +224,16 @@ export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, co
   return (
     <div className="absolute left-0 top-0 h-[108px] w-full overflow-hidden" style={{ background: navidad ? 'linear-gradient(90deg, #1B234D 0%, #18204A 45%, #141A3C 100%)' : `linear-gradient(90deg, ${C.verdeOscuro} 0%, #0d4733 45%, #0b3d2c 100%)` }}>
       <div className="absolute top-0 h-full" style={{ left: 600, width: 880, background: navidad ? 'linear-gradient(90deg,#002A66,#1B234D)' : 'linear-gradient(90deg,#0f5038,#0c4431)', clipPath: 'polygon(40px 0,100% 0,100% 100%,0 100%)' }} />
-      <div className="absolute top-0 h-full" style={{ left: 596, width: 14, background: C.lima, clipPath: 'polygon(40px 0,54px 0,14px 100%,0 100%)', transform: 'translateX(-14px)' }} />
-      <div className="absolute top-0 h-full" style={{ left: 618, width: 60, background: C.lima, opacity: 0.85, clipPath: 'polygon(40px 0,46px 0,6px 100%,0 100%)' }} />
+      <div className="absolute top-0" style={{ left: 596, width: 14, height: 72, background: C.lima, clipPath: 'polygon(40px 0,54px 0,14px 100%,0 100%)', transform: 'translateX(-14px)' }} />
+      <div className="absolute top-0" style={{ left: 628, width: 52, height: 70, background: C.lima, opacity: 0.85, clipPath: 'polygon(40px 0,46px 0,6px 100%,0 100%)' }} />
       <div className="absolute bottom-0 left-0 h-[3px] w-full" style={{ background: `linear-gradient(90deg, transparent, ${C.lima} 30%, ${C.lima} 70%, transparent)`, opacity: 0.6 }} />
-      <span className="absolute flex h-[88px] w-[88px] items-center justify-center rounded-full bg-white p-[3px] shadow-[0_0_0_3px_rgba(255,255,255,0.25)]" style={{ left: 44, top: 8 }}>
+      {/* En Navidad el escudo baja un poco para que el gorro quepa en el encabezado. */}
+      <span className="absolute flex items-center justify-center rounded-full bg-white p-[3px] shadow-[0_0_0_3px_rgba(255,255,255,0.25)]" style={navidad ? { left: 48, top: 22, width: 80, height: 80 } : { left: 44, top: 8, width: 88, height: 88 }}>
         <img src="/assets/escudo-policia.png" alt="Escudo Policía Nacional" className="h-full w-full rounded-full object-contain" />
+        {navidad && <EscudoConGorro />}
       </span>
       {navidad && (
         <>
-          <GorroNavideno exportable ancho={44} className="absolute -rotate-[18deg]" style={{ left: 26, top: 1 }} />
           <CoposNieve exportable posiciones={[{ x: '1430px', y: '10px', t: 16 }, { x: '1395px', y: '62px', t: 12, estrella: true }, { x: '12px', y: '72px', t: 12 }, { x: '640px', y: '8px', t: 12 }]} />
           <div className="absolute bottom-0 left-0 w-full"><GuirnaldaNavidad exportable alto={10} /></div>
         </>
@@ -249,9 +250,9 @@ export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, co
       </h2>
       <div className="absolute flex items-center whitespace-nowrap text-white" style={{ left: delito ? 136 : comparacion ? 150 : 310, top: comparacion ? 80 : 79, gap: delito ? 14 : comparacion ? 22 : 28, fontSize: delito ? 14 : comparacion ? 15.5 : 17 }}>
         {delito && <span className="flex items-center gap-1.5"><Target size={19} /> Delito analizado: <strong className="uppercase" style={{ color: '#d4f53c', fontSize: 16 }}>{delito}</strong></span>}
-        <span className="flex items-center gap-2"><CalendarDays size={20} /> Período de análisis: {periodo}</span>
-        {comparacion && <span className="flex items-center gap-2"><CalendarDays size={20} /> Comparación: {comparacion}</span>}
-        <span className="flex items-center gap-2"><BarChart3 size={20} /> Corte de información: {fechaLarga(corte)}</span>
+        {/* Un solo periodo: el comparativo (antes salían «Período», «Comparación» y «Corte», todos con fecha). */}
+        <span className="flex items-center gap-2"><CalendarDays size={20} /> {comparacion ? <>Comparativo: {periodo} vs. {comparacion}</> : <>Período de análisis: {periodo}</>}</span>
+        <span className="flex items-center gap-2"><BarChart3 size={20} /> Corte: {fechaLarga(corte)}</span>
         <span className="flex items-center gap-2"><MapPin size={20} /> Cobertura: {cobertura}</span>
         <span className="flex items-center gap-2"><Database size={20} /> Fuente: {fuente}</span>
       </div>
@@ -283,15 +284,19 @@ const TEXTOS: Record<FuenteLamina, { consolidado: string; historico: string; tot
 // Proporción de la caja del mapa en la lámina (ancho / alto).
 const ASPECTO_MAPA = 292 / 214;
 
-export function MapaCobertura({ nodo, esGeneral, delitos, barrios, inicio, fin, fuente, aspecto = ASPECTO_MAPA }: {
+export function MapaCobertura({ nodo, esGeneral, delitos, barrios, inicio, fin, fuente, aspecto = ASPECTO_MAPA, transparente = false, incluirRurales = false }: {
   aspecto?: number; fuente: FuenteLamina; nodo: NodoMicrogerencia; esGeneral: boolean; delitos: string | readonly string[] | null; barrios: readonly string[]; inicio: string; fin: string;
+  /** Sin fondo: solo los polígonos con sus calles y el calor (PNG transparente). */
+  transparente?: boolean;
+  /** General con las estaciones rurales (Timbío, Coconuco, Sotará/Paispamba). */
+  incluirRurales?: boolean;
 }) {
   const [estado, setEstado] = useState<{ img?: string; cargando: boolean }>({ cargando: true });
-  const clave = `${aspecto}|${fuente}|${nodo.nombre}|${nodo.estacion ?? ''}|${String(delitos)}|${barrios.join(',')}|${inicio}|${fin}`;
+  const clave = `${aspecto}|${fuente}|${nodo.nombre}|${nodo.estacion ?? ''}|${String(delitos)}|${barrios.join(',')}|${inicio}|${fin}|${transparente}|${incluirRurales}`;
   useEffect(() => {
     let vivo = true;
     setEstado({ cargando: true });
-    generarImagenMapaLaminaNodo(nodo, esGeneral, delitos, inicio, fin, { aspecto, ancho: 1000, barrios: barrios.length ? barrios : undefined }, fuente === 'operatividad' ? 'operatividad' : undefined)
+    generarImagenMapaLaminaNodo(nodo, esGeneral, delitos, inicio, fin, { aspecto, ancho: 1000, barrios: barrios.length ? barrios : undefined, transparente, incluirRurales }, fuente === 'operatividad' ? 'operatividad' : undefined)
       .then((img) => { if (vivo) setEstado({ img, cargando: false }); })
       .catch(() => { if (vivo) setEstado({ cargando: false }); });
     return () => { vivo = false; };

@@ -82,6 +82,22 @@ export function extraerComuna(texto: string): number | null {
   return null;
 }
 
+/**
+ * Varias comunas en la zona de injerencia: "Comuna 2, 3 y 6", "COMUNA DOS Y TRES",
+ * "Comuna 2 - Comuna 6" → [2, 3, 6] (sin repetir, en orden).
+ */
+export function extraerComunas(texto: string): number[] {
+  const t = normalizar(texto);
+  if (!t || !/COMUNA|^C\s*-?\s*\d/.test(t)) return [];
+  const desde = t.slice(Math.max(0, t.search(/COMUNA|^C\s*-?\s*\d/)));
+  const salida: number[] = [];
+  for (const m of desde.matchAll(/\b(\d{1,2}|UNO|DOS|TRES|CUATRO|CINCO|SEIS|SIETE|OCHO|NUEVE|DIEZ)\b/g)) {
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : NUMEROS[m[1]];
+    if (n >= 1 && n <= 10 && !salida.includes(n)) salida.push(n);
+  }
+  return salida;
+}
+
 // Texto libre de delito (artículo penal o lo que escriban en "aporte") →
 // nombre corto del dashboard. Por palabra clave, porque la redacción varía
 // ("HURTOS PERSONAS", "HURTO A PERSONAS", "ARTÍCULO 239. HURTO A PERSONAS").

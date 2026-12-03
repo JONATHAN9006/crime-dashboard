@@ -11,7 +11,7 @@ import { tieneAcceso } from '../../utils/permisos';
 import { useSesionCuenta } from '../../cuentas/PuertaCuenta';
 import { CalabazaItemActivo, DecoracionHalloween, useTemporadaHalloween } from './TemaHalloween';
 import { SombreroBruja } from '../temporada/DecoracionTemporada';
-import { ArbolNavidadSidebar, GorroNavideno, useNavidad } from '../temporada/DecoracionNavidad';
+import { ArbolNavidadSidebar, EscudoConGorro, useNavidad } from '../temporada/DecoracionNavidad';
 import { useSesionAdmin } from '../../admin/PuertaAdmin';
 import { useContadorCuentas } from '../../pages/AccesosCuentas';
 
@@ -249,12 +249,12 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
         {halloween && <DecoracionHalloween colapsado={colapsado} />}
           <div className={clsx('relative z-10 flex shrink-0 items-center border-b border-white/10', colapsado ? 'justify-center px-2 py-4' : 'gap-3 px-4 py-4')}>
             <div className="group relative shrink-0">
-              {navidad && <GorroNavideno ancho={colapsado ? 30 : 40} className="absolute z-10 -rotate-[16deg]" style={{ left: colapsado ? -11 : -15, top: colapsado ? -12 : -16 }} />}
               {/* Escudo recortado sobre fondo transparente y a mayor resolución
                   (escudo-sidebar.png): ocupa todo el círculo blanco, sin el
                   recuadro blanco pixelado del archivo original. */}
-              <div className={clsx('flex items-center justify-center rounded-full bg-white p-[2px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] ring-2 ring-white/20', colapsado ? 'h-10 w-10' : 'h-[50px] w-[50px]')}>
+              <div className={clsx('relative flex items-center justify-center rounded-full bg-white p-[2px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] ring-2 ring-white/20', colapsado ? 'h-10 w-10' : 'h-[50px] w-[50px]')}>
                 <img src="/assets/escudo-sidebar.png" alt="Escudo Policía Nacional" className="h-full w-full object-contain" draggable={false} />
+                {navidad && <EscudoConGorro />}
               </div>
               {colapsado && <TooltipLateral texto="Sistema Integral de Información Policial — MEPOY" />}
             </div>
@@ -342,7 +342,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
             <div className={clsx('flex items-center justify-center rounded-full border border-white/25 bg-white/5', colapsado ? 'h-10 w-10' : 'h-12 w-12')}>
               <img src="/assets/icono-analitica.svg" alt="Análisis de datos" className={colapsado ? 'h-7 w-7' : 'h-8 w-8'} />
             </div>
-            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.02 · v290" posicion="arriba" />}
+            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.03 · v296" posicion="arriba" />}
           </div>
           {!colapsado && (
             <div className="min-w-0">
@@ -358,7 +358,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
                 </p>
               )}
               <p className="truncate text-[11.5px] text-emerald-100/75">Elaborado por: <span className="font-semibold text-white">Ing. Jonathan Gomez</span></p>
-              <p className="text-[10.5px] text-emerald-100/50">v2026.12.02 · v290</p>
+              <p className="text-[10.5px] text-emerald-100/50">v2026.12.03 · v296</p>
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import { forwardRef, useMemo } from 'react';
+import { calcularTopBarrios } from '../../utils/barriosAfectados';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
 import { esValorValido } from '../../data/microgerenciaDelito';
@@ -88,17 +89,186 @@ export function calcularMapaSeguridad(datos: DatosMicrogerencia, nodo: NodoMicro
   };
 }
 
+/**
+ * Análisis descriptivo general (automático, con las mismas cifras de la lámina).
+ * Solo describe lo que muestran los datos; no infiere causas.
+ */
+export function analisisDescriptivoMapa(c: CalculoMapaSeguridad, o: { P: number; A: number; periodoA: string; periodoP: string; casosDia: number; proyeccion: number; sinProyeccion: boolean }): string[] {
+  const n = formatNumero;
+  const dif = c.totalActual - c.totalAnterior;
+  const pct = c.totalAnterior > 0 ? (dif / c.totalAnterior) * 100 : null;
+  const pctTxt = pct === null ? '' : ` (${pct > 0 ? '+' : ''}${formatDecimal(pct, 1)} %)`;
+  const items = TODOS.map((d, i) => ({ nombre: d.nombre, ...c.porDelito[i], dif: c.porDelito[i].actual - c.porDelito[i].anterior }));
+  const lineas: string[] = [];
+  lineas.push(dif === 0
+    ? `En ${o.periodoA} se registran ${n(c.totalActual)} casos en los 15 delitos de impacto, la misma cifra de ${o.periodoP}.`
+    : `En ${o.periodoA} se registran ${n(c.totalActual)} casos en los 15 delitos de impacto: ${dif > 0 ? 'aumento' : 'reducción'} de ${n(Math.abs(dif))}${pctTxt} frente a ${o.periodoP} (${n(c.totalAnterior)}).`);
+  const top = [...items].filter((x) => x.actual > 0).sort((a, b) => b.actual - a.actual).slice(0, 3);
+  if (top.length && c.totalActual > 0) {
+    const ap = (x: { actual: number }) => `${formatDecimal((x.actual / c.totalActual) * 100, 1)} %`;
+    lineas.push(`${top[0].nombre} concentra el ${ap(top[0])} de los casos${top.length > 1 ? `, seguido de ${top.slice(1).map((x) => `${x.nombre} (${ap(x)})`).join(' y ')}` : ''}.`);
+  }
+  const suben = items.filter((x) => x.dif > 0).sort((a, b) => b.dif - a.dif).slice(0, 3);
+  const bajan = items.filter((x) => x.dif < 0).sort((a, b) => a.dif - b.dif).slice(0, 3);
+  if (suben.length) lineas.push(`Mayores incrementos: ${suben.map((x) => `${x.nombre} (+${n(x.dif)})`).join(', ')}.${bajan.length ? ` Reducciones: ${bajan.map((x) => `${x.nombre} (${n(x.dif)})`).join(', ')}.` : ''}`);
+  else if (bajan.length) lineas.push(`Ningún delito aumenta. Reducciones: ${bajan.map((x) => `${x.nombre} (${n(x.dif)})`).join(', ')}.`);
+  if (!o.sinProyeccion && o.casosDia > 0) {
+    const dp = o.proyeccion - c.totalAnioAnterior;
+    lineas.push(`Con ${formatDecimal(o.casosDia, 1)} casos por día, ${o.A} cerraría con cerca de ${n(o.proyeccion)} casos, ${dp === 0 ? 'igual que' : `${n(Math.abs(dp))} ${dp > 0 ? 'más' : 'menos'} que`} ${o.P} completo (${n(c.totalAnioAnterior)}).`);
+  }
+  return lineas;
+}
+
+// ── MEPOY General: mapa institucional de la hoja (Producto 2) ────────
+// Base: la imagen de la hoja institucional (Popayán con la Sur en verde
+// azulado y la Norte en gris, Puracé, Coconuco, Timbío y Sotará, nombres,
+// «MEPOY» y rosa de los vientos), limpia de calor y flechas. Encima, con los
+// datos vivos: el mapa de calor de los 15 delitos en Popayán y las flechas
+// de los barrios con mayor concentración. Coordenadas de la base: 690 × 690.
+const BASE = 690;
+/** Dónde están en la base los barrios de referencia (para ubicar lat/lon). */
+const ANCLAS: { barrio: string; x: number; y: number }[] = [
+  { barrio: 'CENTRO', x: 249, y: 329 }, { barrio: 'LA ESMERALDA', x: 210, y: 325 }, { barrio: 'ALFONSO LOPEZ', x: 241, y: 368 },
+  { barrio: 'CIUDAD JARDIN', x: 303, y: 264 }, { barrio: 'SANTA CLARA', x: 275, y: 282 }, { barrio: 'BOLIVAR', x: 272, y: 302 },
+];
+const COS_LAT = Math.cos((2.44 * Math.PI) / 180);
+const normB = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const mediana = (v: number[]) => { const o = [...v].sort((a, b) => a - b); const m = o.length >> 1; return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2; };
+
+type Rec = { barrioHecho?: string | null; lat: number | null; lon: number | null; delito?: string | null };
+/** Proyección lat/lon → base, ajustada con los barrios de referencia presentes en los datos. */
+function proyeccion(recs: Rec[]): (lat: number, lon: number) => { x: number; y: number } {
+  const grupos = new Map<string, { la: number[]; lo: number[] }>();
+  for (const r of recs) {
+    if (typeof r.lat !== 'number' || typeof r.lon !== 'number' || !r.barrioHecho) continue;
+    const k = normB(r.barrioHecho);
+    const a = ANCLAS.find((x) => k === x.barrio || k.startsWith(`${x.barrio} `));
+    if (!a) continue;
+    const g = grupos.get(a.barrio) ?? { la: [], lo: [] };
+    g.la.push(r.lat); g.lo.push(r.lon); grupos.set(a.barrio, g);
+  }
+  const pares = ANCLAS.filter((a) => (grupos.get(a.barrio)?.la.length ?? 0) >= 3).map((a) => {
+    const g = grupos.get(a.barrio)!;
+    return { X: mediana(g.lo) * COS_LAT, Y: mediana(g.la), x: a.x, y: a.y };
+  });
+  // Mínimos cuadrados: x = s·X + tx ; y = −s·Y + ty
+  if (pares.length >= 2) {
+    const n = pares.length;
+    const mX = pares.reduce((t, p) => t + p.X, 0) / n, mY = pares.reduce((t, p) => t + p.Y, 0) / n;
+    const mx = pares.reduce((t, p) => t + p.x, 0) / n, my = pares.reduce((t, p) => t + p.y, 0) / n;
+    let num = 0, den = 0;
+    for (const p of pares) { num += (p.X - mX) * (p.x - mx) - (p.Y - mY) * (p.y - my); den += (p.X - mX) ** 2 + (p.Y - mY) ** 2; }
+    const s = den > 0 ? num / den : 0;
+    if (s > 1500 && s < 12000) return (lat, lon) => ({ x: mx + s * (lon * COS_LAT - mX), y: my - s * (lat - mY) });
+  }
+  // Respaldo: el Centro de Popayán (Parque Caldas) en su lugar de la hoja.
+  const s = 3650, X0 = -76.6063 * COS_LAT, Y0 = 2.4419;
+  return (lat, lon) => ({ x: 249 + s * (lon * COS_LAT - X0), y: 329 - s * (lat - Y0) });
+}
+
+// Puntos de calor «como la hoja»: una mancha por barrio (halo verde, anillo
+// amarillo y, en los de más casos, núcleo rojo), NO un mapa de densidad.
+// Los barrios de la hoja van en su mismo lugar; los demás se ubican con la
+// proyección y se acotan al casco urbano.
+const NUCLEO = { x0: 196, x1: 318, y0: 252, y1: 386 };
+/** Rótulos en los mismos sitios de la hoja: izquierda, arriba y derecha del casco urbano. */
+const RANURAS: { x: number; y: number; anclaje: 'start' | 'middle' | 'end'; ang: number }[] = [
+  { x: 96, y: 325, anclaje: 'end', ang: 180 },       // La Esmeralda
+  { x: 262, y: 168, anclaje: 'middle', ang: -70 },   // Ciudad Jardín
+  { x: 182, y: 206, anclaje: 'middle', ang: -130 },  // Santa Clara…
+  { x: 338, y: 335, anclaje: 'start', ang: 20 },     // Bolívar
+  { x: 314, y: 358, anclaje: 'start', ang: 45 },     // Centro
+  { x: 300, y: 408, anclaje: 'start', ang: 75 },     // Alfonso López
+  { x: 120, y: 268, anclaje: 'end', ang: -160 },
+  { x: 330, y: 300, anclaje: 'start', ang: -10 },
+];
+
+/** Nombres que se muestran distinto en el mapa general (a pedido): Bello Horizonte → Ciudad Jardín, Lomas de Granada → Villa Paula. */
+const RENOMBRE_MAPA: Record<string, string> = {
+  'BELLO HORIZONTE': 'Ciudad Jardín', 'B HORIZONTE': 'Ciudad Jardín',
+  'LOMAS DE GRANADA': 'Villa Paula', 'L DE GRANADA': 'Villa Paula',
+};
+
+interface Mancha { nombre: string; x: number; y: number; casos: number; rango: number }
+interface Rotulo { nombre: string; px: number; py: number; lx: number; ly: number; anclaje: 'start' | 'middle' | 'end' }
+
+function MapaSeguridadGeneral({ datos }: { datos: DatosMicrogerencia }) {
+  const { manchas, rotulos } = useMemo(() => {
+    const reg = datos.registros;
+    const todos = (reg?.completo ?? []).concat(reg?.anterior ?? [], reg?.actual ?? []) as unknown as Rec[];
+    const proy = proyeccion(todos);
+    const urbanos = (reg?.actual ?? []).filter((r) => indiceDelitoMapa(r.delito) >= 0 && (r.estacion === 'E-Norte' || r.estacion === 'E-Sur'));
+    const top = calcularTopBarrios(urbanos as any, 12);
+    const manchas: Mancha[] = top.map((f, i) => {
+      const k0 = normB(f.barrio);
+      const nombre = RENOMBRE_MAPA[k0] ?? nombreCorto(f.barrio);
+      const k = RENOMBRE_MAPA[k0] ? normB(nombre) : k0;
+      const ancla = ANCLAS.find((x) => k === x.barrio || k.startsWith(`${x.barrio} `));
+      const p = ancla ?? proy(f.lat, f.lon);
+      return { nombre, casos: f.casos, rango: i + 1, x: Math.min(NUCLEO.x1, Math.max(NUCLEO.x0, p.x)), y: Math.min(NUCLEO.y1, Math.max(NUCLEO.y0, p.y)) };
+    });
+    // Los 6 primeros llevan flecha y nombre; cada uno a la ranura libre más cercana a su dirección.
+    const cx = 252, cy = 322;
+    const libres = [...RANURAS];
+    const rotulos: Rotulo[] = manchas.slice(0, 6).map((m) => {
+      const ang = (Math.atan2(m.y - cy, m.x - cx) * 180) / Math.PI;
+      let mejor = 0, dmin = 999;
+      libres.forEach((r, i) => { const d = Math.abs(((ang - r.ang + 540) % 360) - 180); if (d < dmin) { dmin = d; mejor = i; } });
+      const r = libres.splice(mejor, 1)[0];
+      return { nombre: m.nombre, px: m.x, py: m.y, lx: r.x, ly: r.y, anclaje: r.anclaje };
+    });
+    return { manchas, rotulos };
+  }, [datos]);
+
+  const maxCasos = Math.max(1, ...manchas.map((m) => m.casos));
+  return (
+    <div className="absolute inset-0" data-mapa-seguridad-general>
+      <img src="/assets/mapa-seguridad/mepoy-base.png" alt="Mapa MEPOY" className="absolute inset-0 h-full w-full" draggable={false} />
+      <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${BASE} ${BASE}`} aria-hidden>
+        <defs>
+          <radialGradient id="ms-verde"><stop offset="0" stopColor="#9bd13c" stopOpacity="0.95" /><stop offset="0.75" stopColor="#8cc63f" stopOpacity="0.85" /><stop offset="1" stopColor="#8cc63f" stopOpacity="0" /></radialGradient>
+          <radialGradient id="ms-amarillo"><stop offset="0" stopColor="#ffff3a" /><stop offset="0.8" stopColor="#f5f03a" stopOpacity="0.95" /><stop offset="1" stopColor="#f5f03a" stopOpacity="0" /></radialGradient>
+          <radialGradient id="ms-rojo"><stop offset="0" stopColor="#e3262f" /><stop offset="0.6" stopColor="#f26522" /><stop offset="1" stopColor="#f26522" stopOpacity="0" /></radialGradient>
+          <marker id="punta-ms" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#0f5f57" /></marker>
+        </defs>
+        {/* manchas (de menor a mayor para que las grandes queden encima) */}
+        {[...manchas].reverse().map((m) => {
+          const t = Math.sqrt(m.casos / maxCasos);
+          const rv = 6 + 12 * t; // halo verde
+          return (
+            <g key={m.nombre} data-mancha={m.nombre}>
+              <ellipse cx={m.x} cy={m.y} rx={rv} ry={rv * 1.25} fill="url(#ms-verde)" />
+              {m.rango <= 6 && <ellipse cx={m.x} cy={m.y} rx={rv * 0.6} ry={rv * 0.75} fill="url(#ms-amarillo)" />}
+              {m.rango <= 3 && <ellipse cx={m.x} cy={m.y} rx={rv * 0.32} ry={rv * 0.42} fill="url(#ms-rojo)" />}
+            </g>
+          );
+        })}
+        {rotulos.map((r) => {
+          const ex = r.lx + (r.anclaje === 'end' ? 6 : r.anclaje === 'start' ? -6 : 0);
+          const ey = r.ly + (r.anclaje === 'middle' ? 10 : -4);
+          return (
+            <g key={`r-${r.nombre}`}>
+              <line x1={r.px} y1={r.py} x2={ex} y2={ey} stroke="#0f5f57" strokeWidth={2.2} markerEnd="url(#punta-ms)" />
+              <text x={r.lx} y={r.ly} textAnchor={r.anclaje} fontSize={12.5} fontWeight={800} fill="#1f7a6e" style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5 }}>{r.nombre}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 // ── Geometría (lienzo 1672 × 941) ─────────────────────────────────────
 const CX = ANCHO / 2;
 const CY = 532;
 const R_ANILLO = 312; // anillo gris exterior
 const R_MAPA = 286; // círculo del mapa
 const ANCHO_TARJETA = 312;
-const ALTO_TARJETA = 68;
+const ALTO_TARJETA = 64;
 const X_IZQ = 34;
 const X_DER = ANCHO - 34 - ANCHO_TARJETA;
-const Y_IZQ = (i: number) => 212 + i * 80;
-const Y_DER = (i: number) => 206 + i * 78;
+const Y_IZQ = (i: number) => 210 + i * 76;
+const Y_DER = (i: number) => 204 + i * 69;
 const ROJO = '#ff1f1f';
 const GRIS_BAJA = '#a5abb1';
 const TEAL = '#1f7a7a';
@@ -106,7 +276,7 @@ const MARINO = '#1f3864';
 
 const ruta = (n: string) => `/assets/mapa-seguridad/${n}.png`;
 
-function Tarjeta({ d, x, y, lado, dif, aporte }: { d: DelitoMapa; x: number; y: number; lado: 'izq' | 'der'; dif: number; aporte: number }) {
+function Tarjeta({ d, x, y, lado, dif, aporte, anterior, actual, P, A }: { d: DelitoMapa; x: number; y: number; lado: 'izq' | 'der'; dif: number; aporte: number; anterior: number; actual: number; P: number; A: number }) {
   const fondoIcono = lado === 'izq' ? 'radial-gradient(circle at 35% 30%, #8fca4e, #5a9a2c 60%, #3f7a1c)' : 'radial-gradient(circle at 35% 30%, #a3aec0, #6f7d95 60%, #4f5c73)';
   return (
     <div className="absolute" style={{ left: x, top: y, width: ANCHO_TARJETA, height: ALTO_TARJETA }} data-tarjeta-delito={d.nombre}>
@@ -114,10 +284,19 @@ function Tarjeta({ d, x, y, lado, dif, aporte }: { d: DelitoMapa; x: number; y: 
       <span className="absolute flex items-center justify-center rounded-full" style={{ left: 0, top: (ALTO_TARJETA - 66) / 2, width: 66, height: 66, background: fondoIcono, border: '2.5px solid #1b1b1b', boxShadow: '0 2px 5px rgba(0,0,0,0.3)' }}>
         <img src={ruta(d.icono)} alt="" className="max-h-[42px] max-w-[46px] object-contain" draggable={false} />
       </span>
-      <p className="absolute font-bold leading-[1.05]" style={{ left: 76, top: 8, width: 150, fontSize: d.nombre.length > 17 ? 15 : 17, color: '#111' }}>{d.nombre}</p>
-      <span className="absolute" style={{ left: 150, top: 34, width: 2, height: 26, background: '#111' }} />
-      <div className="absolute text-right" style={{ right: 12, top: 4, width: 110 }}>
-        <p className="font-extrabold leading-none" style={{ fontSize: 26, color: dif > 0 ? ROJO : GRIS_BAJA }}>{dif > 0 ? `+${formatNumero(dif)}` : formatNumero(dif)}</p>
+      <p className="absolute whitespace-nowrap font-bold leading-[1.05]" style={{ left: 76, top: 6, width: 168, fontSize: d.nombre.length > 17 ? 15 : 17, color: '#111' }}>{d.nombre}</p>
+      {/* {P} a la izquierda y {A} a la derecha de la raya, ambos a la fecha de corte */}
+      <div className="absolute text-right" style={{ left: 74, top: 27, width: 70 }} data-valor-anterior>
+        <p className="text-[10.5px] font-bold leading-none text-slate-500">{P}</p>
+        <p className="mt-[2px] text-[19px] font-extrabold leading-none" style={{ color: '#5f656b' }}>{formatNumero(anterior)}</p>
+      </div>
+      <span className="absolute" style={{ left: 151, top: 29, width: 2, height: 30, background: '#111' }} />
+      <div className="absolute" style={{ left: 160, top: 27, width: 72 }} data-valor-actual>
+        <p className="text-[10.5px] font-bold leading-none" style={{ color: '#3f7a1c' }}>{A}</p>
+        <p className="mt-[2px] text-[19px] font-extrabold leading-none" style={{ color: MARINO }}>{formatNumero(actual)}</p>
+      </div>
+      <div className="absolute text-right" style={{ right: 10, top: 5, width: 80 }}>
+        <p className="font-extrabold leading-none" style={{ fontSize: 24, color: dif > 0 ? ROJO : GRIS_BAJA }}>{dif > 0 ? `+${formatNumero(dif)}` : formatNumero(dif)}</p>
         <p className="mt-[3px] text-[13px] font-semibold leading-none" style={{ color: TEAL }}>Aporte</p>
         <p className="mt-[3px] text-[15px] font-bold leading-none" style={{ color: TEAL }}>{formatDecimal(aporte, 1)} %</p>
       </div>
@@ -133,8 +312,8 @@ function puntoAnillo(y: number, lado: 'izq' | 'der') {
   return { x: lado === 'izq' ? CX - dx : CX + dx, y };
 }
 
-export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicrogerencia; nodo: NodoMicrogerencia; esGeneral: boolean }>(
-  function LaminaMapaSeguridad({ datos, nodo, esGeneral }, ref) {
+export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicrogerencia; nodo: NodoMicrogerencia; esGeneral: boolean; conAnalisis?: boolean }>(
+  function LaminaMapaSeguridad({ datos, nodo, esGeneral, conAnalisis = true }, ref) {
     const c = useMemo(() => calcularMapaSeguridad(datos, nodo, esGeneral), [datos, nodo, esGeneral]);
     const delitosMapa = useMemo(() => delitosMapaEnDatos(datos), [datos]);
     const { anioActual: A, anioAnterior: P } = datos;
@@ -206,12 +385,20 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
         </div>
 
         {/* ── Mapa de la jurisdicción en el círculo ─────────────────────── */}
-        <div className="absolute overflow-hidden rounded-full" style={{ left: CX - R_MAPA, top: CY - R_MAPA, width: R_MAPA * 2, height: R_MAPA * 2, background: 'radial-gradient(circle, #ffffff 55%, #eef1f4 100%)' }} data-mapa-circulo>
-          <div className="absolute" style={{ left: 40, top: 64, width: R_MAPA * 2 - 80, height: R_MAPA * 2 - 110 }}>
-            <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={esGeneral} delitos={delitosMapa.length ? delitosMapa : null} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R_MAPA * 2 - 80) / (R_MAPA * 2 - 110)} />
-          </div>
-          <p className="absolute left-0 w-full text-center text-[24px] font-extrabold" style={{ top: 24, color: '#2e8b57' }}>{nombreMapa}</p>
-          <img src={ruta('rosa-vientos')} alt="" className="absolute" style={{ left: 150, bottom: 44, width: 62 }} draggable={false} />
+        <div className="absolute overflow-hidden rounded-full bg-white" style={{ left: CX - R_MAPA, top: CY - R_MAPA, width: R_MAPA * 2, height: R_MAPA * 2 }} data-mapa-circulo>
+          {/* Mapa en PNG transparente: solo los polígonos (en el general, las 5 estaciones: Norte, Sur, Timbío, Coconuco y Sotará/Paispamba). */}
+          {esGeneral ? (
+            // MEPOY General: Popayán, Puracé, Coconuco, Timbío y Sotará por separado, como la hoja institucional.
+            <MapaSeguridadGeneral datos={datos} />
+          ) : (
+            // Estación / CAI / zona: el mapa de esa unidad (transparente).
+            <div className="absolute" style={{ left: 44, top: 62, width: R_MAPA * 2 - 88, height: R_MAPA * 2 - 104 }}>
+              <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={delitosMapa.length ? delitosMapa : null} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R_MAPA * 2 - 88) / (R_MAPA * 2 - 104)} transparente />
+            </div>
+          )}
+          {/* En el general, «MEPOY», nombres y rosa de los vientos ya vienen en la base institucional. */}
+          {!esGeneral && <p className="absolute left-0 w-full text-center text-[24px] font-extrabold" style={{ top: 24, color: '#2e8b57' }}>{nombreMapa}</p>}
+          {!esGeneral && <img src={ruta('rosa-vientos')} alt="" className="absolute" style={{ left: 150, bottom: 44, width: 62 }} draggable={false} />}
         </div>
 
         {/* ── Anillos y conectores punteados ───────────────────────────── */}
@@ -233,12 +420,12 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
         </svg>
 
         {/* ── Delitos ─────────────────────────────────────────────────── */}
-        {DELITOS_PATRIMONIO.map((d, i) => <Tarjeta key={d.nombre} d={d} x={X_IZQ} y={Y_IZQ(i)} lado="izq" dif={c.porDelito[i].actual - c.porDelito[i].anterior} aporte={aporte(i)} />)}
-        {DELITOS_VIDA.map((d, j) => { const i = DELITOS_PATRIMONIO.length + j; return <Tarjeta key={d.nombre} d={d} x={X_DER} y={Y_DER(j)} lado="der" dif={c.porDelito[i].actual - c.porDelito[i].anterior} aporte={aporte(i)} />; })}
+        {DELITOS_PATRIMONIO.map((d, i) => <Tarjeta key={d.nombre} d={d} x={X_IZQ} y={Y_IZQ(i)} lado="izq" dif={c.porDelito[i].actual - c.porDelito[i].anterior} aporte={aporte(i)} anterior={c.porDelito[i].anterior} actual={c.porDelito[i].actual} P={P} A={A} />)}
+        {DELITOS_VIDA.map((d, j) => { const i = DELITOS_PATRIMONIO.length + j; return <Tarjeta key={d.nombre} d={d} x={X_DER} y={Y_DER(j)} lado="der" dif={c.porDelito[i].actual - c.porDelito[i].anterior} aporte={aporte(i)} anterior={c.porDelito[i].anterior} actual={c.porDelito[i].actual} P={P} A={A} />; })}
 
         {/* ── Barrios con mayor concentración (los que la hoja rotula sobre el mapa) ── */}
         {c.barrios.length > 0 && (
-          <div className="absolute rounded-[14px] bg-white px-3 py-2" style={{ left: X_IZQ, top: 784, width: 384, border: `2px solid ${MARINO}` }} data-barrios-mapa>
+          <div className="absolute rounded-[14px] bg-white px-3 py-2" style={{ left: X_IZQ, top: 758, width: 470, border: `2px solid ${MARINO}` }} data-barrios-mapa>
             <p className="text-[14px] font-extrabold leading-none" style={{ color: '#2e8b57' }}>Barrios con mayor concentración · {A}</p>
             <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-[2px] text-[12.5px] leading-[1.1]">
               {c.barrios.map((b, i) => (
@@ -249,6 +436,18 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
                 </p>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* ── Análisis descriptivo general (abajo a la derecha) ───────────── */}
+        {conAnalisis && (
+          <div className="absolute rounded-[14px] bg-white px-3 py-2" style={{ left: 1058, top: 758, width: ANCHO - 1058 - 30, height: 120, border: `2px solid ${MARINO}` }} data-analisis-mapa>
+            <p className="text-[14px] font-extrabold leading-none" style={{ color: MARINO }}>Análisis descriptivo general</p>
+            <ul className="mt-1 space-y-[1px] text-[11.3px] leading-[1.2] text-slate-800">
+              {analisisDescriptivoMapa(c, { P, A, periodoA, periodoP, casosDia, proyeccion, sinProyeccion }).map((t, i) => (
+                <li key={i} className="flex gap-1.5"><span className="mt-[5px] h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: '#2e8b57' }} />{t}</li>
+              ))}
+            </ul>
           </div>
         )}
 

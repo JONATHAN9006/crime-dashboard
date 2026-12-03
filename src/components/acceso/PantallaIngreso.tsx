@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CoposNieve, GorroNavideno, useNavidad } from '../temporada/DecoracionNavidad';
+import { CoposNieve, EscudoConGorro, useNavidad } from '../temporada/DecoracionNavidad';
 import {
   BarChart3, Eye, EyeOff, FileBarChart, Loader2, LockKeyhole, LogIn, MapPin, Monitor, ShieldAlert, ShieldCheck, TrendingUp, User,
 } from 'lucide-react';
@@ -46,8 +46,8 @@ export function MarcoIngreso({ children, subtitulo = 'Acceda al Sistema Integral
         {/* Encabezado institucional */}
         <div className="relative flex items-center gap-4">
           <span className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white p-[3px] shadow-xl ring-2 ring-white/30 sm:h-24 sm:w-24">
-            {navidad && <GorroNavideno ancho={78} className="absolute left-[-20px] top-[-22px] z-[1] w-[52px] -rotate-[14deg] sm:left-[-30px] sm:top-[-40px] sm:w-[82px]" />}
             <img src="/assets/escudo-sidebar.png" alt="Escudo Policía Nacional de Colombia" className="h-full w-full object-contain" draggable={false} />
+            {navidad && <EscudoConGorro />}
           </span>
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-[15px] font-extrabold uppercase leading-tight tracking-wide sm:text-[19px]">
@@ -116,7 +116,10 @@ export function MarcoIngreso({ children, subtitulo = 'Acceda al Sistema Integral
             <span className="bg-[#84cc16] px-3 py-1.5 text-[#10233f]">v2.0</span>
           </span>
           <div className="mt-3 flex justify-center">
-            <img src="/assets/escudo-sidebar.png" alt="" className="h-24 w-24 object-contain drop-shadow-md sm:h-28 sm:w-28 [@media(max-height:820px)]:h-20 [@media(max-height:820px)]:w-20" draggable={false} />
+            <span className="relative h-24 w-24 sm:h-28 sm:w-28 [@media(max-height:820px)]:h-20 [@media(max-height:820px)]:w-20">
+              <img src="/assets/escudo-sidebar.png" alt="" className="h-full w-full object-contain drop-shadow-md" draggable={false} />
+              {navidad && <EscudoConGorro />}
+            </span>
           </div>
           <h2 className="mt-3 text-center text-[30px] font-extrabold tracking-tight text-[#10233f] sm:text-[36px]">{titulo}</h2>
           <p className="mt-1 text-center text-[14px] text-slate-600 sm:text-[15px]">{subtitulo} <b className="text-[#10233f]">S2IP.</b></p>

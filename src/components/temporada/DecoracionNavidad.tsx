@@ -238,3 +238,23 @@ export function GuirnaldaEncabezado() {
     </div>
   );
 }
+
+/**
+ * Escudo con gorro navideño «tal cual» la imagen institucional de referencia.
+ * Se superpone EXACTO sobre el círculo del escudo (el padre debe ser
+ * `position: relative|absolute` y cuadrado): el círculo del recurso ocupa el
+ * 81,4 % del ancho del archivo y el gorro sobresale arriba a la izquierda.
+ * Va también en las láminas exportadas (sin data-ocultar-en-descarga).
+ */
+export function EscudoConGorro({ className = '' }: { className?: string }) {
+  return (
+    <img
+      src={`${IMG}/escudo-gorro.webp`}
+      alt="Escudo Policía Nacional"
+      draggable={false}
+      data-escudo-gorro
+      className={`pointer-events-none absolute z-[2] max-w-none select-none ${className}`}
+      style={{ left: '-22.14%', top: '-22.14%', width: '122.88%', height: '122.88%' }}
+    />
+  );
+}
