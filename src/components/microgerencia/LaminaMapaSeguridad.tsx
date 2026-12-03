@@ -1,6 +1,5 @@
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { generarPiezasMapaSeguridad, type PiezaMapaSeguridad } from '../../data/microgerenciaMapas';
 import { calcularTopBarrios } from '../../utils/barriosAfectados';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
@@ -121,41 +120,142 @@ export function analisisDescriptivoMapa(c: CalculoMapaSeguridad, o: { P: number;
   return lineas;
 }
 
-// ── MEPOY General: mapa compuesto como la hoja institucional ──────────
-// Posiciones medidas sobre la imagen de referencia (círculo de 572 px).
-const PIEZAS: { clave: PiezaMapaSeguridad; nombre: string; caja: [number, number, number, number]; rotulo: [number, number] }[] = [
-  { clave: 'popayan', nombre: 'Popayán', caja: [34, 66, 374, 300], rotulo: [178, 100] },
-  { clave: 'purace', nombre: 'Puracé', caja: [362, 192, 184, 92], rotulo: [486, 172] },
-  { clave: 'coconuco', nombre: 'Coconuco', caja: [331, 318, 144, 214], rotulo: [424, 304] },
-  { clave: 'timbio', nombre: 'Timbío', caja: [32, 338, 152, 110], rotulo: [108, 456] },
-  { clave: 'sotara', nombre: 'Sotará', caja: [204, 414, 128, 146], rotulo: [256, 398] },
+// ── MEPOY General: mapa institucional de la hoja (Producto 2) ────────
+// Base: la imagen de la hoja institucional (Popayán con la Sur en verde
+// azulado y la Norte en gris, Puracé, Coconuco, Timbío y Sotará, nombres,
+// «MEPOY» y rosa de los vientos), limpia de calor y flechas. Encima, con los
+// datos vivos: el mapa de calor de los 15 delitos en Popayán y las flechas
+// de los barrios con mayor concentración. Coordenadas de la base: 690 × 690.
+const BASE = 690;
+/** Dónde están en la base los barrios de referencia (para ubicar lat/lon). */
+const ANCLAS: { barrio: string; x: number; y: number }[] = [
+  { barrio: 'CENTRO', x: 249, y: 329 }, { barrio: 'LA ESMERALDA', x: 210, y: 325 }, { barrio: 'ALFONSO LOPEZ', x: 241, y: 368 },
+  { barrio: 'CIUDAD JARDIN', x: 303, y: 264 }, { barrio: 'SANTA CLARA', x: 275, y: 282 }, { barrio: 'BOLIVAR', x: 272, y: 302 },
 ];
+const COS_LAT = Math.cos((2.44 * Math.PI) / 180);
+const normB = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const mediana = (v: number[]) => { const o = [...v].sort((a, b) => a - b); const m = o.length >> 1; return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2; };
 
-function MapaSeguridadGeneral({ datos, delitos }: { datos: DatosMicrogerencia; delitos: string[] }) {
-  const [piezas, setPiezas] = useState<Partial<Record<PiezaMapaSeguridad, string>> | null>(null);
-  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}`;
+type Rec = { barrioHecho?: string | null; lat: number | null; lon: number | null; delito?: string | null };
+/** Proyección lat/lon → base, ajustada con los barrios de referencia presentes en los datos. */
+function proyeccion(recs: Rec[]): (lat: number, lon: number) => { x: number; y: number } {
+  const grupos = new Map<string, { la: number[]; lo: number[] }>();
+  for (const r of recs) {
+    if (typeof r.lat !== 'number' || typeof r.lon !== 'number' || !r.barrioHecho) continue;
+    const k = normB(r.barrioHecho);
+    const a = ANCLAS.find((x) => k === x.barrio || k.startsWith(`${x.barrio} `));
+    if (!a) continue;
+    const g = grupos.get(a.barrio) ?? { la: [], lo: [] };
+    g.la.push(r.lat); g.lo.push(r.lon); grupos.set(a.barrio, g);
+  }
+  const pares = ANCLAS.filter((a) => (grupos.get(a.barrio)?.la.length ?? 0) >= 3).map((a) => {
+    const g = grupos.get(a.barrio)!;
+    return { X: mediana(g.lo) * COS_LAT, Y: mediana(g.la), x: a.x, y: a.y };
+  });
+  // Mínimos cuadrados: x = s·X + tx ; y = −s·Y + ty
+  if (pares.length >= 2) {
+    const n = pares.length;
+    const mX = pares.reduce((t, p) => t + p.X, 0) / n, mY = pares.reduce((t, p) => t + p.Y, 0) / n;
+    const mx = pares.reduce((t, p) => t + p.x, 0) / n, my = pares.reduce((t, p) => t + p.y, 0) / n;
+    let num = 0, den = 0;
+    for (const p of pares) { num += (p.X - mX) * (p.x - mx) - (p.Y - mY) * (p.y - my); den += (p.X - mX) ** 2 + (p.Y - mY) ** 2; }
+    const s = den > 0 ? num / den : 0;
+    if (s > 1500 && s < 12000) return (lat, lon) => ({ x: mx + s * (lon * COS_LAT - mX), y: my - s * (lat - mY) });
+  }
+  // Respaldo: el Centro de Popayán (Parque Caldas) en su lugar de la hoja.
+  const s = 3650, X0 = -76.6063 * COS_LAT, Y0 = 2.4419;
+  return (lat, lon) => ({ x: 249 + s * (lon * COS_LAT - X0), y: 329 - s * (lat - Y0) });
+}
+
+const cargarImg = (src: string) => new Promise<HTMLImageElement>((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = src; });
+const ESCALA_CALOR: [number, [number, number, number]][] = [[0, [120, 200, 60]], [0.35, [180, 230, 40]], [0.6, [250, 220, 40]], [0.8, [249, 115, 22]], [1, [220, 38, 38]]];
+function colorCalor(t: number): [number, number, number] {
+  for (let i = 1; i < ESCALA_CALOR.length; i++) {
+    const [t1, c1] = ESCALA_CALOR[i]; const [t0, c0] = ESCALA_CALOR[i - 1];
+    if (t <= t1) { const f = (t - t0) / (t1 - t0); return [0, 1, 2].map((k) => Math.round(c0[k] + (c1[k] - c0[k]) * f)) as [number, number, number]; }
+  }
+  return ESCALA_CALOR[ESCALA_CALOR.length - 1][1];
+}
+
+/** Calor de Popayán (PNG transparente del tamaño de la base), recortado a la silueta. */
+async function pintarCalor(puntos: { x: number; y: number }[]): Promise<string | undefined> {
+  if (!puntos.length) return undefined;
+  const cv = document.createElement('canvas'); cv.width = BASE; cv.height = BASE;
+  const ctx = cv.getContext('2d'); if (!ctx) return undefined;
+  ctx.globalCompositeOperation = 'lighter';
+  const R = 7;
+  for (const p of puntos) {
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+    g.addColorStop(0, 'rgba(0,0,0,0.16)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(p.x - R, p.y - R, R * 2, R * 2);
+  }
+  const datos = ctx.getImageData(0, 0, BASE, BASE); const d = datos.data;
+  let max = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > max) max = d[i];
+  if (!max) return undefined;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3]; if (!a) continue;
+    const t = Math.min(1, a / max);
+    if (t < 0.12) { d[i + 3] = 0; continue; }
+    const [r, gg, b] = colorCalor(t);
+    d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = Math.round(255 * Math.min(1, 0.55 + t * 0.6));
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.putImageData(datos, 0, 0);
+  try { const m = await cargarImg('/assets/mapa-seguridad/popayan-mascara.png'); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(m, 0, 0, BASE, BASE); } catch { /* sin máscara */ }
+  return cv.toDataURL('image/png');
+}
+
+interface Rotulo { nombre: string; px: number; py: number; lx: number; ly: number; anclaje: 'start' | 'middle' | 'end' }
+
+function MapaSeguridadGeneral({ datos }: { datos: DatosMicrogerencia }) {
+  const [calor, setCalor] = useState<string | undefined | null>(null);
+  const [rotulos, setRotulos] = useState<Rotulo[]>([]);
+  const clave = `${datos.actualInicio}|${datos.actualFin}|${datos.registros?.actual.length ?? 0}`;
   useEffect(() => {
     let vivo = true;
-    setPiezas(null);
-    const recs = (datos.registros?.actual ?? []).filter((r) => indiceDelitoMapa(r.delito) >= 0);
-    const flechas = calcularTopBarrios(recs, 6);
-    const aspectos = Object.fromEntries(PIEZAS.map((p) => [p.clave, p.caja[2] / p.caja[3]])) as Record<PiezaMapaSeguridad, number>;
-    generarPiezasMapaSeguridad(delitos.length ? delitos : null, datos.actualInicio, datos.actualFin, flechas, aspectos)
-      .then((x) => { if (vivo) setPiezas(x); })
-      .catch(() => { if (vivo) setPiezas({}); });
+    setCalor(null);
+    const reg = datos.registros;
+    const todos = (reg?.completo ?? []).concat(reg?.anterior ?? [], reg?.actual ?? []) as unknown as Rec[];
+    const proy = proyeccion(todos);
+    const urbanos = (reg?.actual ?? []).filter((r) => indiceDelitoMapa(r.delito) >= 0 && (r.estacion === 'E-Norte' || r.estacion === 'E-Sur')) as unknown as (Rec & { estacion?: string })[];
+    const puntos = urbanos.filter((r) => typeof r.lat === 'number' && typeof r.lon === 'number').map((r) => proy(r.lat as number, r.lon as number)).filter((p) => p.x > 0 && p.y > 0 && p.x < BASE && p.y < BASE);
+    // Barrios con mayor concentración: flecha desde el barrio hacia su rótulo, en abanico hacia afuera.
+    const top = calcularTopBarrios(urbanos as any, 6).map((f) => ({ nombre: nombreCorto(f.barrio), ...proy(f.lat, f.lon) })).filter((p) => p.x > 30 && p.x < BASE - 30);
+    const cx = top.reduce((t, p) => t + p.x, 0) / (top.length || 1), cy = top.reduce((t, p) => t + p.y, 0) / (top.length || 1);
+    const rot: Rotulo[] = top.map((p, i) => {
+      let dx = p.x - cx, dy = p.y - cy; const n = Math.hypot(dx, dy);
+      if (n < 4) { const ang = (-150 + i * 60) * (Math.PI / 180); dx = Math.cos(ang); dy = Math.sin(ang); } else { dx /= n; dy /= n; }
+      const L = 92;
+      let lx = p.x + dx * L, ly = p.y + dy * L;
+      const r = Math.hypot(lx - BASE / 2, ly - BASE / 2); if (r > 300) { const k = 300 / r; lx = BASE / 2 + (lx - BASE / 2) * k; ly = BASE / 2 + (ly - BASE / 2) * k; }
+      return { nombre: p.nombre, px: p.x, py: p.y, lx, ly, anclaje: dx < -0.35 ? 'end' : dx > 0.35 ? 'start' : 'middle' };
+    });
+    // Que los rótulos no se monten: se separan en vertical.
+    for (let i = 0; i < rot.length; i++) for (let j = 0; j < i; j++) {
+      if (Math.abs(rot[i].lx - rot[j].lx) < 120 && Math.abs(rot[i].ly - rot[j].ly) < 17) rot[i].ly = rot[j].ly + (rot[i].ly >= rot[j].ly ? 17 : -17);
+    }
+    setRotulos(rot);
+    pintarCalor(puntos).then((u) => { if (vivo) setCalor(u); }).catch(() => { if (vivo) setCalor(undefined); });
     return () => { vivo = false; };
   }, [clave]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!piezas) return <div data-mapa-cargando className="flex h-full items-center justify-center text-slate-400"><Loader2 size={26} className="animate-spin" /></div>;
   return (
     <div className="absolute inset-0" data-mapa-seguridad-general>
-      {PIEZAS.map((p) => {
-        const src = piezas[p.clave] ?? (p.clave === 'popayan' ? undefined : `/assets/mapa-seguridad/municipios/${p.clave}.png`);
-        return src ? <img key={p.clave} src={src} alt={`Mapa ${p.nombre}`} className="absolute object-contain" style={{ left: p.caja[0], top: p.caja[1], width: p.caja[2], height: p.caja[3] }} data-pieza={p.clave} data-pieza-viva={piezas[p.clave] ? '1' : '0'} draggable={false} /> : null;
-      })}
-      {PIEZAS.map((p) => (
-        <p key={`r-${p.clave}`} className="absolute -translate-x-1/2 whitespace-nowrap text-[23px] font-extrabold leading-none" style={{ left: p.rotulo[0], top: p.rotulo[1], color: '#2e8b57' }}>{p.nombre}</p>
-      ))}
+      <img src="/assets/mapa-seguridad/mepoy-base.png" alt="Mapa MEPOY" className="absolute inset-0 h-full w-full" draggable={false} />
+      {calor === null ? <div data-mapa-cargando className="absolute inset-0 flex items-center justify-center text-slate-400"><Loader2 size={26} className="animate-spin" /></div>
+        : calor && <img src={calor} alt="" className="absolute inset-0 h-full w-full" draggable={false} data-calor-popayan />}
+      <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${BASE} ${BASE}`} aria-hidden>
+        <defs><marker id="punta-ms" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#0f5f57" /></marker></defs>
+        {rotulos.map((r) => {
+          const fx = r.lx - (r.lx - r.px) * 0.12, fy = r.ly - (r.ly - r.py) * 0.12;
+          return (
+            <g key={r.nombre}>
+              <line x1={r.px} y1={r.py} x2={fx} y2={fy} stroke="#0f5f57" strokeWidth={2.4} markerEnd="url(#punta-ms)" />
+              <text x={r.lx + (r.anclaje === 'start' ? 4 : r.anclaje === 'end' ? -4 : 0)} y={r.ly + (r.anclaje === 'middle' ? (r.ly < r.py ? -6 : 14) : 4)} textAnchor={r.anclaje} fontSize={13.5} fontWeight={800} fill="#1f7a6e" style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 3 }}>{r.nombre}</text>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
@@ -291,15 +391,16 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
           {/* Mapa en PNG transparente: solo los polígonos (en el general, las 5 estaciones: Norte, Sur, Timbío, Coconuco y Sotará/Paispamba). */}
           {esGeneral ? (
             // MEPOY General: Popayán, Puracé, Coconuco, Timbío y Sotará por separado, como la hoja institucional.
-            <MapaSeguridadGeneral datos={datos} delitos={delitosMapa} />
+            <MapaSeguridadGeneral datos={datos} />
           ) : (
             // Estación / CAI / zona: el mapa de esa unidad (transparente).
             <div className="absolute" style={{ left: 44, top: 62, width: R_MAPA * 2 - 88, height: R_MAPA * 2 - 104 }}>
               <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={delitosMapa.length ? delitosMapa : null} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R_MAPA * 2 - 88) / (R_MAPA * 2 - 104)} transparente />
             </div>
           )}
-          <p className="absolute left-0 w-full text-center text-[24px] font-extrabold" style={{ top: 24, color: '#2e8b57' }}>{nombreMapa}</p>
-          <img src={ruta('rosa-vientos')} alt="" className="absolute" style={esGeneral ? { left: 136, top: 482, width: 58 } : { left: 150, bottom: 44, width: 62 }} draggable={false} />
+          {/* En el general, «MEPOY», nombres y rosa de los vientos ya vienen en la base institucional. */}
+          {!esGeneral && <p className="absolute left-0 w-full text-center text-[24px] font-extrabold" style={{ top: 24, color: '#2e8b57' }}>{nombreMapa}</p>}
+          {!esGeneral && <img src={ruta('rosa-vientos')} alt="" className="absolute" style={{ left: 150, bottom: 44, width: 62 }} draggable={false} />}
         </div>
 
         {/* ── Anillos y conectores punteados ───────────────────────────── */}
