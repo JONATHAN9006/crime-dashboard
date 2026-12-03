@@ -183,6 +183,12 @@ const RANURAS: { x: number; y: number; anclaje: 'start' | 'middle' | 'end'; ang:
   { x: 330, y: 300, anclaje: 'start', ang: -10 },
 ];
 
+/** Nombres que se muestran distinto en el mapa general (a pedido): Bello Horizonte → Ciudad Jardín, Lomas de Granada → Villa Paula. */
+const RENOMBRE_MAPA: Record<string, string> = {
+  'BELLO HORIZONTE': 'Ciudad Jardín', 'B HORIZONTE': 'Ciudad Jardín',
+  'LOMAS DE GRANADA': 'Villa Paula', 'L DE GRANADA': 'Villa Paula',
+};
+
 interface Mancha { nombre: string; x: number; y: number; casos: number; rango: number }
 interface Rotulo { nombre: string; px: number; py: number; lx: number; ly: number; anclaje: 'start' | 'middle' | 'end' }
 
@@ -194,10 +200,12 @@ function MapaSeguridadGeneral({ datos }: { datos: DatosMicrogerencia }) {
     const urbanos = (reg?.actual ?? []).filter((r) => indiceDelitoMapa(r.delito) >= 0 && (r.estacion === 'E-Norte' || r.estacion === 'E-Sur'));
     const top = calcularTopBarrios(urbanos as any, 12);
     const manchas: Mancha[] = top.map((f, i) => {
-      const k = normB(f.barrio);
+      const k0 = normB(f.barrio);
+      const nombre = RENOMBRE_MAPA[k0] ?? nombreCorto(f.barrio);
+      const k = RENOMBRE_MAPA[k0] ? normB(nombre) : k0;
       const ancla = ANCLAS.find((x) => k === x.barrio || k.startsWith(`${x.barrio} `));
       const p = ancla ?? proy(f.lat, f.lon);
-      return { nombre: nombreCorto(f.barrio), casos: f.casos, rango: i + 1, x: Math.min(NUCLEO.x1, Math.max(NUCLEO.x0, p.x)), y: Math.min(NUCLEO.y1, Math.max(NUCLEO.y0, p.y)) };
+      return { nombre, casos: f.casos, rango: i + 1, x: Math.min(NUCLEO.x1, Math.max(NUCLEO.x0, p.x)), y: Math.min(NUCLEO.y1, Math.max(NUCLEO.y0, p.y)) };
     });
     // Los 6 primeros llevan flecha y nombre; cada uno a la ranura libre más cercana a su dirección.
     const cx = 252, cy = 322;
