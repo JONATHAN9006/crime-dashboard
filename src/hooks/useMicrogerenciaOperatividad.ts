@@ -238,7 +238,13 @@ export function useMicrogerenciaOperatividad(ajustes?: AjustesOperatividad | nul
     function caisDe(estacion: string): NodoMicrogerencia[] {
       const universo = recsActual.filter((r) => r.estacion === estacion && cuadranteACai.get(r.cuadrante));
       const cais = Array.from(new Set(universo.map((r) => cuadranteACai.get(r.cuadrante)!))).sort((a, b) => a.localeCompare(b, 'es'));
-      return cais.map((cai) => ({ ...calcularNodo(`${cai} (Operatividad)`, (r) => r.estacion === estacion && cuadranteACai.get(r.cuadrante) === cai), tipo: 'cai' as const, estacion }));
+      // Cada CAI con sus zonas de atención (para el informe de un CAI).
+      return cais.map((cai) => {
+        const zonasCai = Array.from(new Set([...recsActual, ...recsAnterior].filter((r) => r.estacion === estacion && cuadranteACai.get(r.cuadrante) === cai && r.cuadrante && r.cuadrante !== 'No Reportado').map((r) => r.cuadrante)))
+          .sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
+          .map((z) => ({ ...calcularNodo(`${z} (Operatividad)`, (r) => r.estacion === estacion && r.cuadrante === z, [], false), tipo: 'zona' as const, estacion }));
+        return { ...calcularNodo(`${cai} (Operatividad)`, (r) => r.estacion === estacion && cuadranteACai.get(r.cuadrante) === cai, zonasCai), tipo: 'cai' as const, estacion };
+      });
     }
 
     // Distrito Uno / Dos + estaciones — misma estructura que Delictividad.

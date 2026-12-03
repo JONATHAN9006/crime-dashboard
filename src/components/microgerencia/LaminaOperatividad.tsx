@@ -213,7 +213,7 @@ export const LaminaOperatividad = forwardRef<HTMLDivElement, { datos: DatosMicro
 
     return (
       <div ref={ref} data-informe-microgerencia data-lamina-operatividad className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#f3f5f4', fontFamily: FUENTE, color: C.texto }}>
-        <EncabezadoLamina titulo={esGeneral ? 'OPERATIVIDAD INSTITUCIONAL – MEPOY' : `OPERATIVIDAD INSTITUCIONAL – ${nombreCorto(tituloNodo)}`} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={esGeneral ? 'MEPOY' : tituloNodo} fuente="Aplicativo Operatividad" />
+        <EncabezadoLamina titulo={esGeneral ? 'OPERATIVIDAD INSTITUCIONAL – MEPOY' : `OPERATIVIDAD INSTITUCIONAL – ${nombreCorto(tituloNodo)}`} periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={esGeneral ? 'MEPOY' : tituloNodo} fuente="ANDES" />
 
         {/* ── KPI ─────────────────────────────────────────────────── */}
         <div className="absolute flex items-center gap-3 overflow-hidden text-white" style={{ left: 12, top: 116, width: 252, height: 126, background: `linear-gradient(90deg, ${C.verdeOscuro}, ${C.verdeMedio})`, clipPath: 'polygon(0 0,100% 0,calc(100% - 24px) 100%,0 100%)', borderRadius: '14px 0 0 14px' }}>
@@ -226,13 +226,12 @@ export const LaminaOperatividad = forwardRef<HTMLDivElement, { datos: DatosMicro
           <span className="absolute top-0 h-full w-[7px]" style={{ right: 12, background: C.lima, transform: 'skewX(-11deg)' }} />
         </div>
         {[
-          { icono: Building2, titulo: 'Operatividad', color: '#1d4ed8', ...totalOp },
           { icono: UserCheck, titulo: 'Capturas', color: '#15803d', ...capturas },
           { icono: Crosshair, titulo: 'Armas de fuego', color: '#b45309', ...armas },
           { icono: Package, titulo: 'Casos de mercancía', color: '#0f766e', ...mercancia },
           { icono: Car, titulo: 'Vehículos recuperados', color: '#2563eb', ...vehiculos },
-        ].map((k, i) => <TarjetaKpiConEtiquetas key={k.titulo} x={272 + i * 232} w={224} P={P} A={A} {...k} />)}
-        <TarjetaKpiConEtiquetas x={272 + 5 * 232} w={228} P={P} A={A} icono={Leaf} titulo="Incautación de droga" color="#7e22ce" {...droga} formato={g} />
+        ].map((k, i) => <TarjetaKpiConEtiquetas key={k.titulo} x={272 + i * 280} w={272} P={P} A={A} {...k} />)}
+        <TarjetaKpiConEtiquetas x={272 + 4 * 280} w={268} P={P} A={A} icono={Leaf} titulo="Incautación de droga" color="#7e22ce" {...droga} formato={g} />
 
         {/* ── FILA 2 ──────────────────────────────────────────────── */}
         <Caja x={12} y={250} w={484} h={226}>
@@ -394,7 +393,7 @@ export const LaminaOperatividad = forwardRef<HTMLDivElement, { datos: DatosMicro
           <TablaTriple titulo="Sustancia" filas={drogaClase.slice(0, 5)} total={drogaClase.length ? droga : null} etiquetaTotal="Total" P={P} A={A} formato={g} tam={15.5} anchoNombre={170} alto={drogaClase.length > 4 ? 20 : 23} tituloDif="Dif. (g)" vacio="Sin incautación de droga en el periodo." masEsMejor />
         </Caja>
 
-        <PieLamina fuente="Aplicativo Operatividad" />
+        <PieLamina fuente="ANDES" />
       </div>
     );
   },
