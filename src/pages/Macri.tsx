@@ -47,8 +47,8 @@ import { pedirClaveSesion, revisarErrorDeClave, MENSAJE_SIN_CLAVE } from '../uti
 // ¿Hubo reducción?: delitos identificados, en toda la MEPOY (en forma general).
 // ANTES = 1 de enero del año de la fecha final → día anterior a la fecha final.
 // DESPUÉS = día siguiente a la fecha final → corte de la información.
-// Como los periodos tienen distinta duración se compara el PROMEDIO MENSUAL
-// (casos ÷ días × 30). Reducción = el promedio después es menor. La comuna se
+// Se comparan los CASOS TOTALES de cada periodo (sin promedios).
+// Reducción = hay menos casos después que antes. La comuna se
 // muestra como referencia. Con menos de 30 días posteriores: «En seguimiento».
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -107,9 +107,9 @@ interface FilaCalculada {
   /**
    * Antes vs. después de la desarticulación, delitos identificados, MEPOY general:
    * antes = 1 ene del año de la fecha final → día anterior; después = día siguiente → corte.
-   * Se comparan promedios mensuales (casos/día × 30) porque los periodos tienen distinta duración.
+   * Se comparan los casos totales de cada periodo (sin promedios).
    */
-  efecto: { antes: number; despues: number; diasAntes: number; diasDespues: number; mesAntes: number; mesDespues: number; comunaMesAntes: number | null; comunaMesDespues: number | null; rangoAntes: [Date, Date]; rangoDespues: [Date, Date] } | null;
+  efecto: { antes: number; despues: number; diasAntes: number; diasDespues: number; comunaAntes: number | null; comunaDespues: number | null; rangoAntes: [Date, Date]; rangoDespues: [Date, Date] } | null;
   /** Aún no hay 30 días posteriores: desde cuándo habrá resultado. */
   seguimientoHasta: Date | null;
   aporteTotal: number;
@@ -124,27 +124,96 @@ interface FilaCalculada {
 function textoEfectividad(f: FilaCalculada): string {
   if (!f.o.fechaFinal || f.delitos.length === 0) return '';
   if (!f.efecto) return 'En seguimiento';
-  return f.efecto.mesDespues < f.efecto.mesAntes ? 'Efectivo' : 'No efectivo';
-}
-function Efectividad({ f }: { f: FilaCalculada }) {
-  const t = textoEfectividad(f);
-  if (!t) return null;
-  if (!f.efecto) return <p className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600" title="Se necesitan al menos 30 días después de la desarticulación">En seguimiento{f.seguimientoHasta ? ` · resultado desde ${fechaCorta(f.seguimientoHasta)}` : ''}</p>;
   const e = f.efecto;
-  const v = e.mesAntes > 0 ? ((e.mesDespues - e.mesAntes) / e.mesAntes) * 100 : null;
-  const ok = t === 'Efectivo';
-  const m = (x: number) => formatDecimal(x, x >= 100 ? 0 : 1);
+  const m = e.despues < e.antes ? 'Reducción' : 'Sin reducción';
+  const z = e.comunaAntes == null || e.comunaDespues == null ? 'sin zona' : e.comunaDespues < e.comunaAntes ? 'Reducción' : 'Sin reducción';
+  return `MEPOY: ${m} · Zona de injerencia: ${z}`;
+}
+
+const variacion = (antes: number, despues: number) => (antes > 0 ? ((despues - antes) / antes) * 100 : null);
+const textoVar = (v: number | null) => (v == null ? 's/d' : `${v > 0 ? '+' : ''}${formatDecimal(v, 1)} %`);
+
+/** Bloque MEPOY / Zona: antes vs. después en casos totales, con su variación. */
+function BloqueAntesDespues({ icono, titulo, antes, despues, nota }: { icono: ReactNode; titulo: string; antes: number; despues: number; nota?: string }) {
+  const v = variacion(antes, despues);
+  const baja = despues < antes;
   return (
-    <div className="mt-1" data-efectividad={t} title={`Delitos identificados en toda la MEPOY. Antes: ${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])} (${e.antes} casos en ${e.diasAntes} días). Después: ${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])} (${e.despues} casos en ${e.diasDespues} días). Promedio mensual = casos por día × 30.`}>
-      <p className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-extrabold ${ok ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{ok ? '↓ HUBO REDUCCIÓN' : '↑ SIN REDUCCIÓN'}</p>
-      <p className="mt-0.5 text-[9.5px] font-semibold text-slate-500">MEPOY · promedio mensual</p>
-      <div className="mx-auto grid w-max grid-cols-2 gap-x-2 text-[10px] leading-tight text-slate-600">
-        <span>Antes</span><span>Después</span>
-        <b className="text-[12px] text-[#102746]">{m(e.mesAntes)}</b><b className={`text-[12px] ${ok ? 'text-emerald-700' : 'text-rose-700'}`}>{m(e.mesDespues)}</b>
-        <span className="text-[9.5px] text-slate-400">{e.antes} en {e.diasAntes} d</span><span className="text-[9.5px] text-slate-400">{e.despues} en {e.diasDespues} d</span>
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#c9d6e8] bg-white">
+      <p className="flex items-center gap-1.5 bg-[#102746] px-2 py-1 text-[11.5px] font-extrabold text-white">{icono}<span className="truncate">{titulo}</span></p>
+      {nota && <p className="bg-[#eef3fa] px-2 py-0.5 text-[9.5px] font-semibold text-slate-500">{nota}</p>}
+      <div className="grid grid-cols-2 gap-1.5 p-1.5">
+        {[{ k: 'Antes de la desarticulación', n: antes, c: 'text-[#102746]' }, { k: 'Después de la desarticulación', n: despues, c: baja ? 'text-emerald-700' : 'text-rose-700' }].map((x) => (
+          <div key={x.k} className="overflow-hidden rounded-md border border-[#c9d6e8]">
+            <p className="bg-[#1b3a66] px-1 py-0.5 text-[9.5px] font-bold leading-tight text-white">{x.k}</p>
+            <p className={`pt-0.5 text-[20px] font-extrabold leading-tight ${x.c}`}>{formatNumero(x.n)}</p>
+            <p className="pb-0.5 text-[9.5px] text-slate-500">Casos</p>
+          </div>
+        ))}
       </div>
-      {v != null && <p className="text-[10px] font-semibold text-slate-500">{v > 0 ? '+' : ''}{formatDecimal(v, 1)} %</p>}
-      {e.comunaMesAntes != null && e.comunaMesDespues != null && <p className="text-[9.5px] text-slate-400">Comuna: {m(e.comunaMesAntes)} → {m(e.comunaMesDespues)} /mes</p>}
+      <div className={`mx-1.5 mb-1.5 rounded-md px-1 py-1 ${baja ? 'bg-emerald-50' : 'bg-rose-50'}`}>
+        <p className={`text-[14px] font-extrabold leading-tight ${baja ? 'text-emerald-700' : 'text-rose-700'}`}>{baja ? '↓' : '↑'} {textoVar(v)}</p>
+        <p className="text-[9.5px] font-semibold text-slate-600">Variación {titulo.startsWith('MEPOY') ? 'MEPOY' : 'zona'}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Recuadro «Impacto en reducción»: % del aporte + antes/después MEPOY y zona + resumen. */
+function PanelImpacto({ f, reduccion }: { f: FilaCalculada; reduccion: number }) {
+  const e = f.efecto;
+  const zona = f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : f.comunas.length ? `Comuna ${f.comunas[0]}` : '';
+  const hayZona = e != null && e.comunaAntes != null && e.comunaDespues != null;
+  const redM = e != null && e.despues < e.antes;
+  const redZ = hayZona && e!.comunaDespues! < e!.comunaAntes!;
+  const general = !e ? null : hayZona ? (redM && redZ ? 'HUBO REDUCCIÓN' : redM || redZ ? 'REDUCCIÓN PARCIAL' : 'SIN REDUCCIÓN') : redM ? 'HUBO REDUCCIÓN' : 'SIN REDUCCIÓN';
+  const tonoG = general === 'HUBO REDUCCIÓN' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : general === 'REDUCCIÓN PARCIAL' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200';
+  const rango = e ? `Antes: ${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])} · Después: ${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])}` : '';
+  return (
+    <div className="w-[400px] text-center" data-efectividad={textoEfectividad(f)}>
+      <div className="flex items-stretch gap-1.5 rounded-lg border border-[#c9d6e8] bg-[#f7f9fc] p-1.5">
+        <div className="flex-1">
+          <p className="text-[20px] font-extrabold leading-tight text-[#102746]">{formatDecimal(reduccion, 1)}%</p>
+          <p className="text-[10.5px] text-slate-600">{f.aporteTotal} de {formatNumero(f.comunaTotal)} en {f.comunas.length > 1 ? `las comunas ${f.comunas.join(', ')}` : 'la comuna'}</p>
+          <p className="text-[9.5px] text-slate-400">MEPOY: {pct(f.aporteTotal, f.mepoyTotal)}</p>
+          {reduccion > 100 && <p className="text-[9.5px] font-semibold text-rose-600">aporte mayor que lo registrado</p>}
+        </div>
+        {general ? (
+          <div className={`flex flex-1 flex-col justify-center rounded-md border px-1 ${tonoG}`}>
+            <p className="text-[13px] font-extrabold">{general === 'SIN REDUCCIÓN' ? '↑ ' : general === 'HUBO REDUCCIÓN' ? '↓ ' : ''}{general}</p>
+            <p className="text-[9.5px] font-semibold text-slate-600">MEPOY y zona de injerencia</p>
+          </div>
+        ) : textoEfectividad(f) === 'En seguimiento' ? (
+          <div className="flex flex-1 flex-col justify-center rounded-md border border-slate-200 bg-slate-100 px-1 text-slate-600" title="Se necesitan al menos 30 días después de la desarticulación">
+            <p className="text-[12px] font-extrabold">EN SEGUIMIENTO</p>
+            {f.seguimientoHasta && <p className="text-[9.5px]">resultado desde {fechaCorta(f.seguimientoHasta)}</p>}
+          </div>
+        ) : null}
+      </div>
+      {e && (
+        <>
+          <p className="mt-1 text-[9.5px] text-slate-500">{rango}</p>
+          <div className="mt-1 grid grid-cols-2 gap-1.5">
+            <BloqueAntesDespues icono={<Target size={13} />} titulo="MEPOY" antes={e.antes} despues={e.despues} nota="Delitos identificados" />
+            {hayZona
+              ? <BloqueAntesDespues icono={<MapPin size={13} />} titulo="Zona de injerencia" antes={e.comunaAntes!} despues={e.comunaDespues!} nota={zona} />
+              : <div className="flex items-center justify-center rounded-lg border border-dashed border-amber-300 text-[10.5px] text-amber-700">Sin zona de injerencia</div>}
+          </div>
+          <div className="mt-1.5 overflow-hidden rounded-lg border border-[#c9d6e8] bg-white">
+            <p className="flex items-center gap-1.5 bg-[#102746] px-2 py-1 text-[11.5px] font-extrabold text-white"><ListChecks size={13} />Resumen del impacto</p>
+            <div className="grid grid-cols-2 divide-x divide-slate-200 p-1.5">
+              {[{ k: 'MEPOY', red: redM, v: variacion(e.antes, e.despues), ok: true }, { k: 'Zona de injerencia', red: redZ, v: hayZona ? variacion(e.comunaAntes!, e.comunaDespues!) : null, ok: hayZona }].map((x) => (
+                <div key={x.k} className="flex items-center gap-1.5 px-1.5">
+                  {x.ok ? (x.red ? <CheckCircle2 size={22} className="shrink-0 text-emerald-600" /> : <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-rose-600 text-white"><X size={14} strokeWidth={3} /></span>) : <span className="h-[22px] w-[22px] shrink-0" />}
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="text-[10px] font-bold leading-tight text-[#102746]">{!x.ok ? `${x.k}: sin datos` : `${x.red ? 'Reducción' : 'Incremento'} en ${x.k}`}</p>
+                    {x.ok && <p className={`mt-0.5 rounded px-1 text-center text-[13px] font-extrabold ${x.red ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}`}>{textoVar(x.v)}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -495,9 +564,8 @@ export function Macri() {
         const efecto = ff != null && mesCompleto && corteT != null && medibles.length
           ? {
             antes: sum('antes'), despues: sum('despues'), diasAntes, diasDespues,
-            mesAntes: (sum('antes') / diasAntes) * 30, mesDespues: (sum('despues') / diasDespues) * 30,
-            comunaMesAntes: comunas.length ? (sum('comAntes') / diasAntes) * 30 : null,
-            comunaMesDespues: comunas.length ? (sum('comDespues') / diasDespues) * 30 : null,
+            comunaAntes: comunas.length ? sum('comAntes') : null,
+            comunaDespues: comunas.length ? sum('comDespues') : null,
             rangoAntes: [new Date(antesIni), new Date(ff - DIA)] as [Date, Date], rangoDespues: [new Date(ff + DIA), new Date(corteT)] as [Date, Date],
           }
           : null;
@@ -557,8 +625,8 @@ export function Macri() {
   }, [filasFiltradas, filtroEstado, filtroAlerta, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function descargarExcel() {
-    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO EN REDUCCIÓN (COMUNA)', 'IMPACTO MEPOY', 'FECHA DE REFERENCIA', 'MEPOY ANTES (PROM. MENSUAL)', 'MEPOY DESPUÉS (PROM. MENSUAL)', 'RESULTADO'];
-    const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', ''];
+    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO EN REDUCCIÓN (COMUNA)', 'IMPACTO MEPOY', 'FECHA DE REFERENCIA', 'MEPOY CASOS ANTES', 'MEPOY CASOS DESPUÉS', 'ZONA CASOS ANTES', 'ZONA CASOS DESPUÉS', 'RESULTADO'];
+    const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', '', '', ''];
     const datos = visibles.map((f) => [
       fechaCorta(f.o.fechaFinal), f.o.estadoActual, f.o.grupo, f.o.nombreObjetivo, f.o.delitoPrincipalTexto, f.o.estrategia,
       f.s.seCumple === 'SI' ? 'X' : '', f.s.seCumple === 'NO' ? 'X' : '', f.s.prorroga ? 'X' : '', f.zonaTexto,
@@ -568,16 +636,18 @@ export function Macri() {
       f.aporteTotal > 0 && f.comunaTotal > 0 ? pct(f.aporteTotal, f.comunaTotal) : '',
       f.aporteTotal > 0 && f.mepoyTotal > 0 ? pct(f.aporteTotal, f.mepoyTotal) : '',
       fechaCorta(f.fechaRef),
-      f.efecto ? `${formatDecimal(f.efecto.mesAntes, 1)}/mes (${f.efecto.antes} casos, ${fechaCorta(f.efecto.rangoAntes[0])} a ${fechaCorta(f.efecto.rangoAntes[1])})` : '',
-      f.efecto ? `${formatDecimal(f.efecto.mesDespues, 1)}/mes (${f.efecto.despues} casos, ${fechaCorta(f.efecto.rangoDespues[0])} a ${fechaCorta(f.efecto.rangoDespues[1])})` : '',
+      f.efecto ? `${f.efecto.antes} (${fechaCorta(f.efecto.rangoAntes[0])} a ${fechaCorta(f.efecto.rangoAntes[1])})` : '',
+      f.efecto ? `${f.efecto.despues} (${fechaCorta(f.efecto.rangoDespues[0])} a ${fechaCorta(f.efecto.rangoDespues[1])})` : '',
+      f.efecto?.comunaAntes ?? '',
+      f.efecto?.comunaDespues ?? '',
       textoEfectividad(f),
     ]);
     const hoja = XLSX.utils.aoa_to_sheet([enc1, enc2, ...datos]);
     hoja['!merges'] = [
-      ...[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
+      ...[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
       { s: { r: 0, c: 6 }, e: { r: 0, c: 7 } },
     ];
-    hoja['!cols'] = [12, 20, 10, 24, 40, 12, 5, 5, 9, 16, 22, 22, 22, 14, 12, 12, 18, 18, 16].map((wch) => ({ wch }));
+    hoja['!cols'] = [12, 20, 10, 24, 40, 12, 5, 5, 9, 16, 22, 22, 22, 14, 12, 12, 18, 18, 12, 12, 34].map((wch) => ({ wch }));
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, 'Seguimiento GIOC');
     XLSX.writeFile(libro, `seguimiento_GIOC_MEPOY_${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -890,13 +960,7 @@ export function Macri() {
                         {visible('impacto') && (
                           <td className="px-2 py-2 text-center">
                             {reduccion != null ? (
-                              <div>
-                                <p className="text-[17px] font-extrabold leading-tight text-[#006F68]">{formatDecimal(reduccion, 1)}%</p>
-                                <p className="text-[10.5px] text-slate-600">{f.aporteTotal} de {formatNumero(f.comunaTotal)} en {f.comunas.length > 1 ? `las comunas ${f.comunas.join(', ')}` : 'la comuna'}</p>
-                                <p className="text-[10px] text-slate-400">MEPOY: {pct(f.aporteTotal, f.mepoyTotal)}</p>
-                                {reduccion > 100 && <p className="text-[10px] font-semibold text-rose-600">aporte mayor que lo registrado</p>}
-                                <Efectividad f={f} />
-                              </div>
+                              <PanelImpacto f={f} reduccion={reduccion} />
                             ) : f.noMedible ? (
                               <span className="text-[10px] text-slate-500" title="Resultado no medible en casos de delictividad">{f.noMedible}</span>
                             ) : f.aporteTotal > 0 && f.comunas.length === 0 ? (
@@ -918,7 +982,7 @@ export function Macri() {
             <div className="m-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-[#f4f7fa] px-3 py-2 text-[11px] text-slate-500">
               <Info size={14} className="mt-[1px] shrink-0 text-[#2f7de1]" />
               <p>
-                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. ¿Fue efectivo?: con los delitos identificados en toda la MEPOY se compara cómo iba el delito ANTES de la desarticulación (1 de enero → día anterior a la fecha final) con cómo va DESPUÉS (día siguiente → corte), en promedio mensual (casos ÷ días × 30) porque los periodos tienen distinta duración; hubo reducción si el promedio después es menor. Debajo, la misma comparación en la(s) comuna(s) como referencia. «En seguimiento» mientras no pasen 30 días desde la desarticulación.
+                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. ¿Fue efectivo?: con los delitos identificados en toda la MEPOY se compara cómo iba el delito ANTES de la desarticulación (1 de enero → día anterior a la fecha final) con cómo va DESPUÉS (día siguiente → corte), en casos totales; y lo mismo en la zona de injerencia (comunas indicadas); en cada una hay reducción si después hay menos casos que antes. Arriba: HUBO REDUCCIÓN (ambas), REDUCCIÓN PARCIAL (solo una) o SIN REDUCCIÓN. «En seguimiento» mientras no pasen 30 días desde la desarticulación.
                 Comuna N se cruza con CAI N de la base de Delictividad. Se cumple, Prórroga, Zona y Aporte se diligencian aquí y se guardan con el botón “Guardar”.
               </p>
             </div>
