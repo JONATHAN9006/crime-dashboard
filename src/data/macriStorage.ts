@@ -18,6 +18,8 @@ export interface SeguimientoMacri {
   prorroga: boolean;
   aporte: string;
   zonaTexto: string | null; // null = usar la zona que trae la matriz
+  /** Fecha de desarticulación digitada en el dashboard (YYYY-MM-DD). null/ausente = usar la de la matriz. */
+  fechaDesarticulacion?: string | null;
   observacion: string;
   actualizadoEn: string;
   actualizadoPor: string;

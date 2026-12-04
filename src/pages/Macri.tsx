@@ -62,6 +62,14 @@ import { pedirClaveSesion, revisarErrorDeClave, MENSAJE_SIN_CLAVE } from '../uti
 const FUNCION_SUBIR_REGISTROS = '/.netlify/functions/subirRegistros';
 const DIAS_ALERTA = 15;
 
+const aISO = (d: Date | null | undefined) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
+const deISO = (t: string | null | undefined) => { const m = (t ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; };
+/** Fecha de desarticulación vigente: la digitada en el dashboard; si no hay, la de la matriz. */
+function fechaDesartDe(o: ObjetivoMacri, s: SeguimientoMacri): Date | null {
+  if (s.fechaDesarticulacion !== undefined && s.fechaDesarticulacion !== null) return deISO(s.fechaDesarticulacion);
+  return o.fechaDesarticulacion ?? null;
+}
+
 function seguimientoInicial(o: ObjetivoMacri): SeguimientoMacri {
   return {
     __id: o.__id,
@@ -113,6 +121,10 @@ interface FilaCalculada {
   fechaRef: Date | null;
   /** Evaluación antes/después de la desarticulación (ver EvaluacionMacri). */
   evaluacion: EvaluacionMacri;
+  /** Fecha de desarticulación usada (dashboard o matriz). */
+  fechaDesart: Date | null;
+  /** true = digitada en el dashboard. */
+  fechaDesartManual: boolean;
   aporteTotal: number;
   comunaTotal: number;
   mepoyTotal: number;
@@ -194,7 +206,7 @@ function hojaAuditoria(filas: FilaCalculada[]) {
   const filasX: (string | number)[][] = [];
   filas.forEach((f, i) => {
     const e = f.evaluacion;
-    const comun = [i + 1, f.o.nombreObjetivo, f.o.estadoActual, fechaCorta(f.o.fechaFinal), fechaCorta(f.o.fechaDesarticulacion ?? null), fechaCorta(e.corte),
+    const comun = [i + 1, f.o.nombreObjetivo, f.o.estadoActual, fechaCorta(f.o.fechaFinal), fechaCorta(f.fechaDesart), fechaCorta(e.corte),
       e.rangoAntes ? `${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])}` : '', e.rangoAntes ? e.diasAntes : '',
       e.rangoDespues ? `${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])}` : '', e.rangoDespues ? e.diasDespues : '',
       f.comunas.length ? f.comunas.map((c) => `Comuna ${c}`).join(', ') : 'sin zona'];
@@ -667,7 +679,7 @@ export function Macri() {
   ): EvaluacionMacri {
     const DIA = 86400000;
     const vacia = (motivo: string): EvaluacionMacri => ({ noEvaluable: motivo, fechaDesarticulacion: ff != null ? new Date(ff) : null, corte: corteT != null ? new Date(corteT) : null, rangoAntes: null, rangoDespues: null, diasAntes: 0, diasDespues: 0, delitos: [], mepoy: null, zona: null, consolidado: 'Sin información suficiente' });
-    if (ff == null) return vacia('sin fecha de desarticulación en la matriz');
+    if (ff == null) return vacia('sin fecha de desarticulación (digítela en la columna)');
     if (corteT == null) return vacia('sin fecha de corte de la base');
     const antesIni = new Date(new Date(ff).getFullYear(), 0, 1).getTime();
     const diasAntes = Math.round((ff - antesIni) / DIA);
@@ -711,7 +723,8 @@ export function Macri() {
         const ff = o.fechaFinal ? new Date(o.fechaFinal.getFullYear(), o.fechaFinal.getMonth(), o.fechaFinal.getDate()).getTime() : null;
         // Fecha de desarticulación (columna de la matriz). Las columnas y el
         // aporte se miden hasta el día anterior a ella; sin ella, a la fecha final.
-        const fd = o.fechaDesarticulacion ? new Date(o.fechaDesarticulacion.getFullYear(), o.fechaDesarticulacion.getMonth(), o.fechaDesarticulacion.getDate()).getTime() : null;
+        const fechaDesart = fechaDesartDe(o, s);
+        const fd = fechaDesart ? new Date(fechaDesart.getFullYear(), fechaDesart.getMonth(), fechaDesart.getDate()).getTime() : null;
         const refBase = fd != null ? fd - DIA : ff;
         const refT = refBase != null && corteT != null ? Math.min(refBase, corteT) : refBase ?? corteT;
         const fechaRef = refT != null ? new Date(refT) : null;
@@ -732,7 +745,7 @@ export function Macri() {
         const medibles = conAporte.length ? conAporte : delitos;
         const evaluacion = evaluarEstructura(fd, corteT, comunas, base, delitos, enComunas);
         return {
-          o, s, zonaTexto, comuna, comunas, fechaRef, evaluacion, delitos, noMedible,
+          o, s, zonaTexto, comuna, comunas, fechaRef, evaluacion, fechaDesart, fechaDesartManual: s.fechaDesarticulacion != null, delitos, noMedible,
           sinEquivalente: delitos.length === 0,
           aporteTotal: conAporte.reduce((a, d) => a + (d.aporte ?? 0), 0),
           comunaTotal: conAporte.reduce((a, d) => a + (d.comuna ?? 0), 0),
@@ -796,7 +809,7 @@ export function Macri() {
       f.s.aporte,
       f.aporteTotal > 0 && f.comunaTotal > 0 ? pct(f.aporteTotal, f.comunaTotal) : '',
       f.aporteTotal > 0 && f.mepoyTotal > 0 ? pct(f.aporteTotal, f.mepoyTotal) : '',
-      fechaCorta(f.o.fechaDesarticulacion ?? null),
+      fechaCorta(f.fechaDesart),
       f.evaluacion.mepoy?.variacion != null ? textoVar(f.evaluacion.mepoy.variacion) : '',
       f.evaluacion.mepoy ? etiquetaEstado(f.evaluacion.mepoy.estado) + (f.evaluacion.mepoy.causa ? ` (${f.evaluacion.mepoy.causa})` : '') : '',
       f.evaluacion.zona?.variacion != null ? textoVar(f.evaluacion.zona.variacion) : '',
@@ -897,10 +910,10 @@ export function Macri() {
 
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
       {aviso && <div className="flex items-start justify-between gap-2 rounded-lg bg-sky-50 p-3 text-sm text-sky-800"><span>{aviso}</span><button onClick={() => setAviso(null)}><X size={14} /></button></div>}
-      {objetivos && objetivos.length > 0 && objetivos.every((o) => !o.fechaDesarticulacion) && (
+      {objetivos && objetivos.length > 0 && filas.every((f) => !f.fechaDesart) && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900" data-aviso-desarticulacion>
           <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-          <span><b>La matriz cargada no trae «FECHA DE DESARTICULACION».</b> Los objetivos que se ven se subieron con una versión anterior que no guardaba esa columna. Vuelva a cargarla con el botón «Actualizar matriz GIOC» para que se lean las fechas de desarticulación y se calculen los casos antes y después.</span>
+          <span><b>La matriz cargada no trae «FECHA DE DESARTICULACION».</b> Los objetivos que se ven se subieron con una versión anterior que no guardaba esa columna. Digite la fecha en la columna «Fecha de desarticulación» de cada estructura (y pulse Guardar), o vuelva a cargar la matriz con «Actualizar matriz GIOC».</span>
         </div>
       )}
 
@@ -1057,6 +1070,7 @@ export function Macri() {
                   <tr className="bg-[#102746]">
                     <th rowSpan={2} className="border border-white/10 px-2 py-2 text-center font-bold">#</th>
                     <th rowSpan={2} className="border border-white/10 px-2 py-2 text-left font-bold">Fecha final</th>
+                    <th rowSpan={2} className="border border-white/10 bg-[#0b5c8a] px-2 py-2 text-left font-bold" title="Con esta fecha se calculan los casos antes y después">Fecha de<br />desarticulación</th>
                     <th rowSpan={2} className="border border-white/10 px-2 py-2 text-left font-bold">Estado actual</th>
                     {visible('grupo') && <th rowSpan={2} className="border border-white/10 px-2 py-2 text-left font-bold">Grupo</th>}
                     <th rowSpan={2} className="border border-white/10 px-2 py-2 text-left font-bold">Nombre objetivo</th>
@@ -1085,13 +1099,26 @@ export function Macri() {
                         <td className="px-2 py-2 text-center"><span className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 text-[11px] font-semibold text-slate-600">{i + 1}</span></td>
                         <td className="whitespace-nowrap px-2 py-2">
                           <p className="font-semibold text-slate-700">{fechaCorta(f.o.fechaFinal)}</p>
-                          <p className={`text-[10.5px] font-semibold ${f.o.fechaDesarticulacion ? 'text-[#102746]' : 'text-slate-400'}`} title="FECHA DE DESARTICULACION de la matriz">Desart.: {f.o.fechaDesarticulacion ? fechaCorta(f.o.fechaDesarticulacion) : 'sin fecha'}</p>
                           {f.dias != null && f.s.seCumple !== 'SI' && (
                             <p className={`text-[10.5px] font-semibold ${f.dias < 0 ? 'text-rose-600' : f.dias <= DIAS_ALERTA ? 'text-orange-600' : 'text-slate-500'}`}>
                               {f.dias < 0 ? <><AlertTriangle size={10} className="mr-0.5 inline" />vencido hace {-f.dias} d</> : `faltan ${f.dias} d`}
                             </p>
                           )}
                           {f.s.seCumple === 'SI' && <p className="text-[10.5px] font-semibold text-[#008A63]"><CheckCircle2 size={10} className="mr-0.5 inline" />cumplido</p>}
+                        </td>
+                        <td className="bg-[#eef5fb] px-2 py-2" data-desart>
+                          <input
+                            type="date"
+                            value={aISO(f.fechaDesart) ?? ''}
+                            onChange={(e) => editar(f.o, { fechaDesarticulacion: e.target.value || '' })}
+                            className={`w-[128px] rounded border px-1.5 py-1 text-[12px] font-semibold ${f.fechaDesart ? 'border-[#9cc3e6] bg-white text-[#102746]' : 'border-amber-300 bg-amber-50 text-amber-700'}`}
+                            title="Fecha de desarticulación de la estructura"
+                          />
+                          <p className="mt-0.5 text-[9.5px] text-slate-500">
+                            {!f.fechaDesart ? <span className="font-semibold text-amber-700">sin fecha: digítela</span> : f.fechaDesartManual ? 'digitada en el dashboard' : 'tomada de la matriz'}
+                            {f.fechaDesartManual && f.o.fechaDesarticulacion && aISO(f.o.fechaDesarticulacion) !== aISO(f.fechaDesart) && <> · matriz: {fechaCorta(f.o.fechaDesarticulacion)}</>}
+                          </p>
+                          {f.fechaDesartManual && f.o.fechaDesarticulacion && <button type="button" onClick={() => editar(f.o, { fechaDesarticulacion: null })} className="text-[9.5px] font-semibold text-[#2f7de1] hover:underline">usar la de la matriz</button>}
                         </td>
                         <td className="px-2 py-2"><span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${colorEstado(f.o.estadoActual)}`}>{f.o.estadoActual}</span></td>
                         {visible('grupo') && <td className="px-2 py-2 font-semibold text-slate-600">{f.o.grupo}</td>}
@@ -1150,7 +1177,7 @@ export function Macri() {
                     );
                   })}
                   {visibles.length === 0 && (
-                    <tr><td colSpan={16} className="py-8 text-center text-[12px] text-slate-400">Ningún objetivo coincide con los filtros seleccionados.</td></tr>
+                    <tr><td colSpan={17} className="py-8 text-center text-[12px] text-slate-400">Ningún objetivo coincide con los filtros seleccionados.</td></tr>
                   )}
                 </tbody>
               </table>
