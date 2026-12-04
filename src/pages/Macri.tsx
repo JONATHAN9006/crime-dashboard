@@ -897,6 +897,12 @@ export function Macri() {
 
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
       {aviso && <div className="flex items-start justify-between gap-2 rounded-lg bg-sky-50 p-3 text-sm text-sky-800"><span>{aviso}</span><button onClick={() => setAviso(null)}><X size={14} /></button></div>}
+      {objetivos && objetivos.length > 0 && objetivos.every((o) => !o.fechaDesarticulacion) && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900" data-aviso-desarticulacion>
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <span><b>La matriz cargada no trae «FECHA DE DESARTICULACION».</b> Los objetivos que se ven se subieron con una versión anterior que no guardaba esa columna. Vuelva a cargarla con el botón «Actualizar matriz GIOC» para que se lean las fechas de desarticulación y se calculen los casos antes y después.</span>
+        </div>
+      )}
 
       {/* Última carga: cambios respecto a la matriz anterior (alerta compacta) */}
       {resumen && verResumen && (
