@@ -64,6 +64,7 @@ export function compararCargas(anteriores: ObjetivoMacri[], nuevos: ObjetivoMacr
     if (!p) { resumen.nuevos.push(o.nombreObjetivo); continue; }
     if (p.estadoActual !== o.estadoActual) resumen.cambiosEstado.push({ nombre: o.nombreObjetivo, de: p.estadoActual, a: o.estadoActual });
     if (fechaTexto(p.fechaFinal) !== fechaTexto(o.fechaFinal)) resumen.cambiosFecha.push({ nombre: o.nombreObjetivo, de: fechaTexto(p.fechaFinal), a: fechaTexto(o.fechaFinal) });
+    if (fechaTexto(p.fechaDesarticulacion ?? null) !== fechaTexto(o.fechaDesarticulacion ?? null)) resumen.cambiosFecha.push({ nombre: `${o.nombreObjetivo} (desarticulación)`, de: fechaTexto(p.fechaDesarticulacion ?? null), a: fechaTexto(o.fechaDesarticulacion ?? null) });
   }
   for (const p of anteriores) if (!actual.has(p.__id)) resumen.retirados.push(p.nombreObjetivo);
   // Primera carga: no hay contra qué comparar — no se listan todos como "nuevos".
@@ -74,7 +75,7 @@ export function compararCargas(anteriores: ObjetivoMacri[], nuevos: ObjetivoMacr
 // ── Servidor (Supabase) ──────────────────────────────────────────────────
 
 function revivirObjetivo(d: any): ObjetivoMacri {
-  return { ...d, fechaFinal: d.fechaFinalLocal ? new Date(d.fechaFinalLocal) : null } as ObjetivoMacri;
+  return { ...d, fechaFinal: d.fechaFinalLocal ? new Date(d.fechaFinalLocal) : null, fechaDesarticulacion: d.fechaDesarticulacionLocal ? new Date(d.fechaDesarticulacionLocal) : null } as ObjetivoMacri;
 }
 
 // Lectura por el servidor (datosConsulta), con el rol de la cuenta que ingresó.
@@ -108,6 +109,7 @@ export async function subirMacriSupabase(functionUrl: string, token: string, obj
       // sin desfase de zona horaria) viaja aparte en fechaFinalLocal.
       fecha: o.fechaFinal ? `${o.fechaFinal.getFullYear()}-${String(o.fechaFinal.getMonth() + 1).padStart(2, '0')}-${String(o.fechaFinal.getDate()).padStart(2, '0')}` : null,
       fechaFinalLocal: o.fechaFinal ? o.fechaFinal.toISOString() : null,
+      fechaDesarticulacionLocal: o.fechaDesarticulacion ? o.fechaDesarticulacion.toISOString() : null,
       anio: o.fechaFinal ? o.fechaFinal.getFullYear() : null,
       delito: o.delitoPrincipal,
     })),

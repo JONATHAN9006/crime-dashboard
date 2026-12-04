@@ -17,6 +17,8 @@ export interface ObjetivoMacri {
   __id: string; // clave estable: nombre del objetivo normalizado (ver claveObjetivo)
   idObjetivo: string; // "ID OBJETIVO" del aplicativo, si viene
   fechaFinal: Date | null;
+  /** «FECHA DE DESARTICULACION» de la tabla de seguimiento (null si no viene). */
+  fechaDesarticulacion: Date | null;
   estadoActual: string;
   estadoOriginal: string;
   grupo: string;
@@ -104,7 +106,7 @@ export function extraerComunas(texto: string): number[] {
 // null = no tiene equivalente en la base de Delictividad (ej. tráfico de
 // estupefacientes, extinción de dominio).
 const REGLAS_DELITO: [RegExp, string][] = [
-  [/HURTO.*MOTO/, 'H. Motos'],
+  [/HURTO.*\bMOTO/, 'H. Motos'],
   [/HURTO.*PERSONA/, 'H. Personas'],
   [/HURTO.*RESIDENC/, 'H. Residencias'],
   [/HURTO.*(COMERC|ENTIDADES COMERCIALES)/, 'H. Comercio'],
@@ -112,7 +114,7 @@ const REGLAS_DELITO: [RegExp, string][] = [
   [/HURTO.*CELULAR/, 'H. Celular'],
   [/HURTO.*BICICLET/, 'H. Bicicletas'],
   [/HURTO.*(FINANCIER|BANCO)/, 'Hurto E. Financieras'],
-  [/HURTO.*SEMOVIENT/, 'H. Semovientes'],
+  [/HURTO.*SEMOVIENT|ABIGEATO/, 'H. Semovientes'],
   [/SECUESTRO.*EXTORSIV/, 'Secuestro Extorsivo'],
   [/SECUESTRO/, 'Secuestro Simple'],
   [/EXTORSION/, 'Extorsion'],
@@ -124,7 +126,7 @@ const REGLAS_DELITO: [RegExp, string][] = [
 ];
 
 export function delitoDashboard(texto: string): string | null {
-  const t = normalizar(texto);
+  const t = normalizar(texto).replace(/\bHRUTOS?\b|\bHUTROS?\b/g, 'HURTO');
   for (const [re, nombre] of REGLAS_DELITO) if (re.test(t)) return nombre;
   return null;
 }
@@ -204,6 +206,7 @@ export async function leerMatrizMacri(file: File): Promise<ObjetivoMacri[]> {
     const c = {
       id: buscarColumna(enc, 'ID OBJETIVO'),
       fecha: buscarColumna(enc, 'FECHA FINAL'),
+      desarticulacion: buscarColumna(enc, 'FECHA DE DESARTICULACION', 'FECHA DESARTICULACION', 'FECHA DE DESARTICULACIÓN'),
       estado: buscarColumna(enc, 'ESTADO ACTUAL'),
       estadoOrig: buscarColumna(enc, 'ESTADO ORIGINAL'),
       grupo: buscarColumna(enc, 'GRUPO'),
@@ -218,7 +221,7 @@ export async function leerMatrizMacri(file: File): Promise<ObjetivoMacri[]> {
       barrio: buscarColumna(enc, 'BARRIO'),
       lat: buscarColumna(enc, 'LATITUD'),
       lon: buscarColumna(enc, 'LONGITUD'),
-      seCumple: buscarColumna(enc, 'SE CUMPLE'),
+      seCumple: buscarColumna(enc, 'SE CUMPLE', 'SE CUMPLIO', 'SE CUMPLIÓ'),
       prorroga: buscarColumna(enc, 'PRORROGA', 'PRÓRROGA'),
       aporte: buscarColumna(enc, 'APORTE EN CASOS'),
     };
@@ -253,6 +256,7 @@ export async function leerMatrizMacri(file: File): Promise<ObjetivoMacri[]> {
         __id: clave,
         idObjetivo: limpiar(val(c.id)),
         fechaFinal: parseFechaMacri(val(c.fecha)),
+        fechaDesarticulacion: c.desarticulacion >= 0 ? parseFechaMacri(val(c.desarticulacion)) : null,
         estadoActual: limpiar(val(c.estado)) || 'Sin estado',
         estadoOriginal: limpiar(val(c.estadoOrig)),
         grupo: grupo || 'Sin grupo',

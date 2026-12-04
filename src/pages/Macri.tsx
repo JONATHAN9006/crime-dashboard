@@ -53,8 +53,8 @@ import { pedirClaveSesion, revisarErrorDeClave, MENSAJE_SIN_CLAVE } from '../uti
 //    El día de la desarticulación no entra en ningún periodo.
 //  · Delitos = delito principal + delitos del aporte (sin repetir), en toda la
 //    MEPOY y en la zona de injerencia (CAI N de cada comuna, sin repetir).
-//  · Se comparan TASAS DIARIAS (casos ÷ días) porque los periodos tienen
-//    distinta duración; los totales se muestran para la lectura operativa.
+//  · Se comparan los CASOS antes vs. los CASOS después (indicación del
+//    usuario): menos casos después = reducción; más = aumento.
 //  · Cambio observado, no atribución causal. El aporte en casos es otro
 //    indicador (relación descriptiva).
 // ──────────────────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ type EstadoAmbito = 'Hubo reducción' | 'Hubo aumento' | 'Sin variación' | 'No 
 interface Ambito {
   antes: number; despues: number;
   tasaAntes: number | null; tasaDespues: number | null;
-  /** Variación % de la tasa diaria. */
+  /** Variación % de casos (después vs. antes). */
   variacion: number | null;
   estado: EstadoAmbito;
   causa: string | null;
@@ -144,29 +144,37 @@ export interface EvaluacionMacri {
   consolidado: string;
 }
 
-const ESTADOS_DESARTICULADO = /FINALIZ|NEUTRALIZ|DESARTICUL|CERRAD/;
 
 function evaluarAmbito(antes: number, despues: number, diasAntes: number, diasDespues: number, sinZona?: string): Ambito {
-  if (sinZona) return { antes, despues, tasaAntes: null, tasaDespues: null, variacion: null, estado: 'No evaluable', causa: sinZona };
   const tasaAntes = diasAntes > 0 ? antes / diasAntes : null;
   const tasaDespues = diasDespues > 0 ? despues / diasDespues : null;
-  if (tasaAntes == null || tasaDespues == null) return { antes, despues, tasaAntes, tasaDespues, variacion: null, estado: 'No evaluable', causa: 'periodo sin días' };
-  if (antes === 0) return { antes, despues, tasaAntes, tasaDespues, variacion: null, estado: 'No evaluable', causa: 'sin casos en el periodo anterior' };
-  const variacion = ((tasaDespues - tasaAntes) / tasaAntes) * 100;
-  const estado: EstadoAmbito = Math.abs(variacion) < 0.05 ? 'Sin variación' : variacion < 0 ? 'Hubo reducción' : 'Hubo aumento';
-  return { antes, despues, tasaAntes, tasaDespues, variacion, estado, causa: null };
+  if (sinZona) return { antes, despues, tasaAntes, tasaDespues, variacion: null, estado: 'No evaluable', causa: sinZona };
+  // Se comparan los CASOS: después < antes = reducción; después > antes = aumento.
+  const variacion = antes > 0 ? ((despues - antes) / antes) * 100 : null;
+  const estado: EstadoAmbito = despues < antes ? 'Hubo reducción' : despues > antes ? 'Hubo aumento' : 'Sin variación';
+  return { antes, despues, tasaAntes, tasaDespues, variacion, estado, causa: antes === 0 && despues > 0 ? 'sin casos antes' : null };
+}
+
+/** Texto del estado de un ámbito: efectivo solo si hay MENOS casos después que antes. */
+function etiquetaEstado(e: EstadoAmbito): string {
+  return e === 'Hubo reducción' ? 'Efectivo · en disminución' : e === 'Hubo aumento' ? 'No efectivo · en aumento' : e === 'Sin variación' ? 'No efectivo · sin variación' : 'No evaluable';
 }
 
 function consolidar(m: Ambito | null, z: Ambito | null): string {
   if (!m || !z) return 'Sin información suficiente';
   const ne = (a: Ambito) => a.estado === 'No evaluable';
   if (ne(m) && ne(z)) return 'Sin información suficiente';
-  const rm = m.estado === 'Hubo reducción', rz = z.estado === 'Hubo reducción';
-  if (rm && rz) return 'Reducción en ambos ámbitos';
-  if (rm && !rz) return 'Reducción únicamente en MEPOY';
-  if (rz && !rm) return 'Reducción únicamente en la zona de injerencia';
-  if (m.estado === 'Hubo aumento' && z.estado === 'Hubo aumento') return 'Incremento en ambos ámbitos';
-  return 'Resultados mixtos';
+  const baja = (a: Ambito) => a.estado === 'Hubo reducción';
+  const sube = (a: Ambito) => a.estado === 'Hubo aumento';
+  if (ne(z)) return baja(m) ? 'EFECTIVO · disminución en MEPOY (zona no evaluable)' : `NO EFECTIVO · ${sube(m) ? 'aumento' : 'sin variación'} en MEPOY (zona no evaluable)`;
+  if (ne(m)) return baja(z) ? 'EFECTIVO · disminución en la zona (MEPOY no evaluable)' : `NO EFECTIVO · ${sube(z) ? 'aumento' : 'sin variación'} en la zona (MEPOY no evaluable)`;
+  if (baja(m) && baja(z)) return 'EFECTIVO · disminución en MEPOY y en la zona';
+  if (baja(m) && !sube(z)) return 'EFECTIVO · disminución en MEPOY, zona sin variación';
+  if (baja(z) && !sube(m)) return 'EFECTIVO · disminución en la zona, MEPOY sin variación';
+  if (baja(m) && sube(z)) return 'PARCIAL · disminución en MEPOY, aumento en la zona';
+  if (baja(z) && sube(m)) return 'PARCIAL · disminución en la zona, aumento en MEPOY';
+  if (sube(m) && sube(z)) return 'NO EFECTIVO · aumento en MEPOY y en la zona';
+  return `NO EFECTIVO · ${sube(m) ? 'aumento en MEPOY' : sube(z) ? 'aumento en la zona' : 'sin variación'}`;
 }
 
 function textoEfectividad(f: FilaCalculada): string {
@@ -177,45 +185,75 @@ function textoEfectividad(f: FilaCalculada): string {
 
 /** Hoja de auditoría: una fila por delito de cada estructura + fila TOTAL. */
 function hojaAuditoria(filas: FilaCalculada[]) {
-  const enc = ['N°', 'OBJETIVO', 'ESTADO ACTUAL', 'FECHA DESARTICULACIÓN (FECHA FINAL)', 'CORTE ESTADÍSTICO', 'PERIODO ANTERIOR', 'DÍAS ANT.', 'PERIODO POSTERIOR', 'DÍAS POST.', 'ZONA DE INJERENCIA', 'DELITO', 'TIPO', 'APORTE',
-    'MEPOY CASOS ANT.', 'MEPOY CASOS POST.', 'MEPOY TASA DIARIA ANT.', 'MEPOY TASA DIARIA POST.', 'MEPOY VAR. %', 'MEPOY ESTADO',
-    'ZONA CASOS ANT.', 'ZONA CASOS POST.', 'ZONA TASA DIARIA ANT.', 'ZONA TASA DIARIA POST.', 'ZONA VAR. %', 'ZONA ESTADO', 'RESULTADO CONSOLIDADO / MOTIVO'];
-  const r4 = (n: number | null | undefined) => (n == null ? '' : Math.round(n * 10000) / 10000);
+  const enc = ['N°', 'OBJETIVO', 'ESTADO ACTUAL', 'FECHA FINAL', 'FECHA DE DESARTICULACIÓN', 'CORTE ESTADÍSTICO', 'PERIODO ANTERIOR', 'DÍAS ANT.', 'PERIODO POSTERIOR', 'DÍAS POST.', 'ZONA DE INJERENCIA', 'DELITO', 'TIPO', 'APORTE',
+    'MEPOY CASOS ANTES', 'MEPOY CASOS DESPUÉS', 'MEPOY DIFERENCIA', 'MEPOY VAR. %', 'MEPOY ESTADO',
+    'ZONA CASOS ANTES', 'ZONA CASOS DESPUÉS', 'ZONA DIFERENCIA', 'ZONA VAR. %', 'ZONA ESTADO', 'RESULTADO CONSOLIDADO / MOTIVO'];
+  const vp = (a: number, d: number) => (a > 0 ? Math.round(((d - a) / a) * 1000) / 10 : '');
+  const est = (a: number, d: number) => etiquetaEstado(d < a ? 'Hubo reducción' : d > a ? 'Hubo aumento' : 'Sin variación');
   const r1 = (n: number | null | undefined) => (n == null ? '' : Math.round(n * 10) / 10);
   const filasX: (string | number)[][] = [];
   filas.forEach((f, i) => {
     const e = f.evaluacion;
-    const comun = [i + 1, f.o.nombreObjetivo, f.o.estadoActual, fechaCorta(f.o.fechaFinal), fechaCorta(e.corte),
+    const comun = [i + 1, f.o.nombreObjetivo, f.o.estadoActual, fechaCorta(f.o.fechaFinal), fechaCorta(f.o.fechaDesarticulacion ?? null), fechaCorta(e.corte),
       e.rangoAntes ? `${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])}` : '', e.rangoAntes ? e.diasAntes : '',
       e.rangoDespues ? `${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])}` : '', e.rangoDespues ? e.diasDespues : '',
       f.comunas.length ? f.comunas.map((c) => `Comuna ${c}`).join(', ') : 'sin zona'];
-    if (e.noEvaluable) { filasX.push([...comun, f.delitos.map((d) => d.delito).join(', '), '', '', '', '', '', '', '', '', '', '', '', '', '', '', `No evaluable: ${e.noEvaluable}`]); return; }
+    if (e.noEvaluable) { const fila: (string | number)[] = [...comun, f.delitos.map((d) => d.delito).join(', ')]; while (fila.length < enc.length - 1) fila.push(''); fila.push(`No evaluable: ${e.noEvaluable}`); filasX.push(fila); return; }
     for (const d of e.delitos) {
+      const za = d.zAntes, zd = d.zDespues;
       filasX.push([...comun, d.delito, d.principal ? 'Principal' : 'Asociado (aporte)', d.aporte ?? '',
-        d.mAntes, d.mDespues, r4(d.mAntes / e.diasAntes), r4(d.mDespues / e.diasDespues), d.mAntes > 0 ? r1(((d.mDespues / e.diasDespues - d.mAntes / e.diasAntes) / (d.mAntes / e.diasAntes)) * 100) : 'No evaluable', '',
-        d.zAntes ?? '', d.zDespues ?? '', d.zAntes != null ? r4(d.zAntes / e.diasAntes) : '', d.zDespues != null ? r4(d.zDespues / e.diasDespues) : '',
-        d.zAntes ? r1(((d.zDespues! / e.diasDespues - d.zAntes / e.diasAntes) / (d.zAntes / e.diasAntes)) * 100) : (d.zAntes == null ? '' : 'No evaluable'), '', '']);
+        d.mAntes, d.mDespues, d.mDespues - d.mAntes, vp(d.mAntes, d.mDespues), est(d.mAntes, d.mDespues),
+        za ?? '', zd ?? '', za != null && zd != null ? zd - za : '', za != null && zd != null ? vp(za, zd) : '', za != null && zd != null ? est(za, zd) : '', '']);
     }
     const m = e.mepoy!, z = e.zona!;
+    const hz = f.comunas.length > 0;
     filasX.push([...comun, 'TOTAL', '', f.aporteTotal || '',
-      m.antes, m.despues, r4(m.tasaAntes), r4(m.tasaDespues), m.variacion != null ? r1(m.variacion) : 'No evaluable', m.estado + (m.causa ? ` (${m.causa})` : ''),
-      f.comunas.length ? z.antes : '', f.comunas.length ? z.despues : '', r4(z.tasaAntes), r4(z.tasaDespues), z.variacion != null ? r1(z.variacion) : 'No evaluable', z.estado + (z.causa ? ` (${z.causa})` : ''), e.consolidado]);
+      m.antes, m.despues, m.despues - m.antes, m.variacion != null ? r1(m.variacion) : '', etiquetaEstado(m.estado),
+      hz ? z.antes : '', hz ? z.despues : '', hz ? z.despues - z.antes : '', z.variacion != null ? r1(z.variacion) : '', etiquetaEstado(z.estado) + (z.causa ? ` (${z.causa})` : ''), e.consolidado]);
   });
   const hoja = XLSX.utils.aoa_to_sheet([enc, ...filasX]);
-  hoja['!cols'] = [5, 26, 18, 14, 12, 24, 8, 24, 8, 18, 16, 16, 8, 10, 10, 12, 12, 10, 26, 10, 10, 12, 12, 10, 26, 40].map((wch) => ({ wch }));
+  hoja['!cols'] = [5, 26, 18, 12, 14, 12, 24, 8, 24, 8, 18, 16, 16, 8, 10, 10, 10, 10, 16, 10, 10, 10, 10, 16, 40].map((wch) => ({ wch }));
   return hoja;
 }
 
 const textoVar = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${formatDecimal(v, 1)} %`);
-const tasa = (t: number | null) => (t == null ? '—' : formatDecimal(t, t >= 10 ? 1 : t >= 1 ? 2 : 3));
 const tonoEstado = (e: EstadoAmbito) => (e === 'Hubo reducción' ? { txt: 'text-emerald-700', bg: 'bg-emerald-50', borde: 'border-emerald-200', flecha: '↓' } : e === 'Hubo aumento' ? { txt: 'text-rose-700', bg: 'bg-rose-50', borde: 'border-rose-200', flecha: '↑' } : { txt: 'text-slate-600', bg: 'bg-slate-100', borde: 'border-slate-200', flecha: '=' });
 
-/** Bloque MEPOY / Zona: casos y tasa diaria antes vs. después, variación y estado. */
-function BloqueAmbito({ icono, titulo, nota, a, diasAntes, diasDespues }: { icono: ReactNode; titulo: string; nota: string; a: Ambito; diasAntes: number; diasDespues: number }) {
+/** Columnas Delictividad MEPOY / Delitos comuna: casos antes y después de la desarticulación, por delito. */
+function ColAntesDespues({ f, ambito }: { f: FilaCalculada; ambito: 'mepoy' | 'zona' }) {
+  const e = f.evaluacion;
+  if (!e.rangoAntes || !e.rangoDespues || !e.mepoy || !e.zona) return null;
+  const tot = ambito === 'mepoy' ? e.mepoy : e.zona;
+  const c = (a: number, d: number) => (d < a ? 'text-emerald-700' : d > a ? 'text-rose-700' : 'text-slate-600');
+  return (
+    <div className="text-[11.5px]">
+      {ambito === 'zona' && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">{f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : `Comuna ${f.comunas[0]}`}</p>}
+      <table className="w-full">
+        <thead>
+          <tr className="text-[9.5px] text-slate-500">
+            <th className="pr-1 text-left font-semibold">Delito</th>
+            <th className="px-1 text-right font-semibold" title={`${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])}`}>Antes<br /><span className="font-normal">{fechaCorta(e.rangoAntes[0]).slice(0, 5)}–{fechaCorta(e.rangoAntes[1]).slice(0, 5)}</span></th>
+            <th className="pl-1 text-right font-semibold" title={`${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])}`}>Después<br /><span className="font-normal">{fechaCorta(e.rangoDespues[0]).slice(0, 5)}–{fechaCorta(e.rangoDespues[1]).slice(0, 5)}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {e.delitos.map((d) => {
+            const a = ambito === 'mepoy' ? d.mAntes : d.zAntes ?? 0, de = ambito === 'mepoy' ? d.mDespues : d.zDespues ?? 0;
+            return <tr key={d.delito}><td className="whitespace-nowrap pr-1 text-slate-500">{d.delito}</td><td className="px-1 text-right font-bold text-[#102746]">{formatNumero(a)}</td><td className={`pl-1 text-right font-bold ${c(a, de)}`}>{formatNumero(de)}</td></tr>;
+          })}
+          {e.delitos.length > 1 && <tr className="border-t border-slate-300"><td className="pr-1 font-semibold text-slate-600">Total</td><td className="px-1 text-right font-extrabold text-[#102746]">{formatNumero(tot.antes)}</td><td className={`pl-1 text-right font-extrabold ${c(tot.antes, tot.despues)}`}>{formatNumero(tot.despues)}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Bloque MEPOY / Zona: casos antes vs. después, variación y estado. */
+function BloqueAmbito({ icono, titulo, nota, a }: { icono: ReactNode; titulo: string; nota: string; a: Ambito }) {
   const t = tonoEstado(a.estado);
   const celdas = [
-    { k: 'Antes de la desarticulación', n: a.antes, tasa: a.tasaAntes, dias: diasAntes, c: 'text-[#102746]' },
-    { k: 'Después de la desarticulación', n: a.despues, tasa: a.tasaDespues, dias: diasDespues, c: t.txt },
+    { k: 'Antes de la desarticulación', n: a.antes, c: 'text-[#102746]' },
+    { k: 'Después de la desarticulación', n: a.despues, c: t.txt },
   ];
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#c9d6e8] bg-white">
@@ -226,14 +264,13 @@ function BloqueAmbito({ icono, titulo, nota, a, diasAntes, diasDespues }: { icon
           <div key={x.k} className="overflow-hidden rounded-md border border-[#c9d6e8]">
             <p className="bg-[#1b3a66] px-1 py-0.5 text-[9.5px] font-bold leading-tight text-white">{x.k}</p>
             <p className={`pt-0.5 text-[19px] font-extrabold leading-tight ${x.c}`}>{formatNumero(x.n)}</p>
-            <p className="text-[9.5px] text-slate-500">casos en {formatNumero(x.dias)} días</p>
-            <p className="pb-0.5 text-[10px] font-semibold text-slate-700">{tasa(x.tasa)} <span className="font-normal text-slate-500">casos/día</span></p>
+            <p className="pb-0.5 text-[9.5px] text-slate-500">casos</p>
           </div>
         ))}
       </div>
       <div className={`mx-1.5 mb-1.5 rounded-md border px-1 py-1 ${t.bg} ${t.borde}`}>
-        <p className={`text-[14px] font-extrabold leading-tight ${t.txt}`}>{a.variacion != null ? `${t.flecha} ${textoVar(a.variacion)}` : 'No evaluable'}</p>
-        <p className="text-[9.5px] font-semibold text-slate-600">{a.variacion != null ? 'Variación de la tasa diaria' : a.causa}</p>
+        <p className={`text-[14px] font-extrabold leading-tight ${t.txt}`}>{a.estado === 'No evaluable' ? 'No evaluable' : `${t.flecha} ${a.variacion != null ? textoVar(a.variacion) : `${formatNumero(a.despues - a.antes)} casos`}`}</p>
+        <p className="text-[9.5px] font-semibold text-slate-600">{a.estado === 'No evaluable' ? a.causa : `${a.despues - a.antes > 0 ? '+' : ''}${formatNumero(a.despues - a.antes)} casos · ${etiquetaEstado(a.estado)}`}</p>
       </div>
     </div>
   );
@@ -246,9 +283,10 @@ function PanelImpacto({ f, relacion }: { f: FilaCalculada; relacion: number | nu
   const zona = f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : f.comunas.length ? `Comuna ${f.comunas[0]}` : 'Sin zona registrada';
   const c = e.consolidado;
   const tonoC = e.noEvaluable || c === 'Sin información suficiente' ? 'bg-slate-100 text-slate-600 border-slate-200'
-    : c === 'Reducción en ambos ámbitos' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-      : c === 'Incremento en ambos ámbitos' ? 'bg-rose-50 text-rose-700 border-rose-200'
+    : c.startsWith('EFECTIVO') ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : c.startsWith('NO EFECTIVO') ? 'bg-rose-50 text-rose-700 border-rose-200'
         : 'bg-amber-50 text-amber-700 border-amber-200';
+  const [veredicto, detalle] = e.noEvaluable ? ['NO EVALUABLE', e.noEvaluable] : c.includes(' · ') ? c.split(' · ') : [c, ''];
   return (
     <div className="w-[420px] text-center" data-efectividad={textoEfectividad(f)}>
       <div className="flex items-stretch gap-1.5 rounded-lg border border-[#c9d6e8] bg-[#f7f9fc] p-1.5">
@@ -263,19 +301,19 @@ function PanelImpacto({ f, relacion }: { f: FilaCalculada; relacion: number | nu
           ) : <p className="text-[10px] text-slate-400">Sin relación de aporte</p>}
         </div>
         <div className={`flex flex-1 flex-col justify-center rounded-md border px-1 py-1 ${tonoC}`}>
-          <p className="text-[9px] font-bold uppercase tracking-wide opacity-80">Resultado consolidado</p>
-          <p className="text-[12.5px] font-extrabold leading-tight">{e.noEvaluable ? 'No evaluable' : c}</p>
-          {e.noEvaluable && <p className="text-[9.5px]">{e.noEvaluable}</p>}
+          <p className="text-[9px] font-bold uppercase tracking-wide opacity-80">Impacto</p>
+          <p className="text-[14px] font-extrabold leading-tight">{veredicto}</p>
+          {detalle && <p className="text-[10px] font-semibold leading-tight">{detalle}</p>}
         </div>
       </div>
       {!e.noEvaluable && e.mepoy && e.zona && e.rangoAntes && e.rangoDespues && (
         <>
           <p className="mt-1 text-[9.5px] text-slate-500">
-            Desarticulación {fechaCorta(e.fechaDesarticulacion)} (no se cuenta) · Anterior {fechaCorta(e.rangoAntes[0])}–{fechaCorta(e.rangoAntes[1])} · Posterior {fechaCorta(e.rangoDespues[0])}–{fechaCorta(e.rangoDespues[1])} (corte)
+            Desarticulación {fechaCorta(e.fechaDesarticulacion)} (ese día no se cuenta) · Anterior {fechaCorta(e.rangoAntes[0])}–{fechaCorta(e.rangoAntes[1])} · Posterior {fechaCorta(e.rangoDespues[0])}–{fechaCorta(e.rangoDespues[1])} (corte)
           </p>
           <div className="mt-1 grid grid-cols-2 gap-1.5">
-            <BloqueAmbito icono={<Target size={13} />} titulo="MEPOY general" nota={`${e.delitos.length} delito(s) del objetivo`} a={e.mepoy} diasAntes={e.diasAntes} diasDespues={e.diasDespues} />
-            <BloqueAmbito icono={<MapPin size={13} />} titulo="Zona de injerencia" nota={zona} a={e.zona} diasAntes={e.diasAntes} diasDespues={e.diasDespues} />
+            <BloqueAmbito icono={<Target size={13} />} titulo="MEPOY general" nota={`${e.delitos.length} delito(s) del objetivo`} a={e.mepoy} />
+            <BloqueAmbito icono={<MapPin size={13} />} titulo="Zona de injerencia" nota={zona} a={e.zona} />
           </div>
           <div className="mt-1.5 overflow-hidden rounded-lg border border-[#c9d6e8] bg-white">
             <p className="flex items-center gap-1.5 bg-[#102746] px-2 py-1 text-[11.5px] font-extrabold text-white"><ListChecks size={13} />Resumen del impacto</p>
@@ -288,14 +326,14 @@ function PanelImpacto({ f, relacion }: { f: FilaCalculada; relacion: number | nu
                       : x.a.estado === 'Hubo aumento' ? <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-rose-600 text-white"><X size={14} strokeWidth={3} /></span>
                         : <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-slate-300 text-[12px] font-bold text-white">=</span>}
                     <div className="min-w-0 flex-1 text-left">
-                      <p className="text-[10px] font-bold leading-tight text-[#102746]">{x.k}: {x.a.estado}</p>
-                      <p className={`mt-0.5 rounded px-1 text-center text-[13px] font-extrabold ${t.bg} ${t.txt}`}>{x.a.variacion != null ? textoVar(x.a.variacion) : (x.a.causa ?? '—')}</p>
+                      <p className="text-[10px] font-bold leading-tight text-[#102746]">{x.k}: {etiquetaEstado(x.a.estado)}</p>
+                      <p className={`mt-0.5 rounded px-1 text-center text-[13px] font-extrabold ${t.bg} ${t.txt}`}>{x.a.estado === 'No evaluable' ? (x.a.causa ?? '—') : `${formatNumero(x.a.antes)} → ${formatNumero(x.a.despues)}${x.a.variacion != null ? ` (${textoVar(x.a.variacion)})` : ''}`}</p>
                     </div>
                   </div>
                 );
               })}
             </div>
-            <p className="border-t border-slate-100 px-2 py-0.5 text-[9px] text-slate-400">Cambio observado en la tasa diaria; no implica por sí solo que se deba a la desarticulación.</p>
+            <p className="border-t border-slate-100 px-2 py-0.5 text-[9px] text-slate-400">Casos antes vs. casos después de la desarticulación. Cambio observado; no implica por sí solo que se deba a la desarticulación.</p>
           </div>
           <button type="button" onClick={() => setVerDesglose((v) => !v)} className="mt-1 text-[10px] font-semibold text-[#2f7de1] hover:underline">{verDesglose ? 'Ocultar' : 'Ver'} desglose por delito</button>
           {verDesglose && (
@@ -624,23 +662,21 @@ export function Macri() {
 
   /** Evaluación antes/después de UNA estructura con su propia fecha de desarticulación. */
   function evaluarEstructura(
-    o: ObjetivoMacri, ff: number | null, corteT: number | null, comunas: number[], base: string | null,
+    ff: number | null, corteT: number | null, comunas: number[], base: string | null,
     delitos: { delito: string; aporte: number | null }[], enComunas: (d: string, desde: number, hasta: number) => number,
   ): EvaluacionMacri {
     const DIA = 86400000;
     const vacia = (motivo: string): EvaluacionMacri => ({ noEvaluable: motivo, fechaDesarticulacion: ff != null ? new Date(ff) : null, corte: corteT != null ? new Date(corteT) : null, rangoAntes: null, rangoDespues: null, diasAntes: 0, diasDespues: 0, delitos: [], mepoy: null, zona: null, consolidado: 'Sin información suficiente' });
-    if (ff == null) return vacia('sin fecha de desarticulación');
-    if (!ESTADOS_DESARTICULADO.test((o.estadoActual || '').toUpperCase())) return vacia(`estado «${o.estadoActual || 'sin estado'}»: la fecha final no es de desarticulación`);
+    if (ff == null) return vacia('sin fecha de desarticulación en la matriz');
     if (corteT == null) return vacia('sin fecha de corte de la base');
     const antesIni = new Date(new Date(ff).getFullYear(), 0, 1).getTime();
     const diasAntes = Math.round((ff - antesIni) / DIA);
     const diasDespues = Math.round((corteT - ff) / DIA);
     if (diasDespues < 1) return vacia('la desarticulación es igual o posterior al corte');
     if (diasAntes < 1) return vacia('desarticulación el 1 de enero: sin periodo anterior');
-    // Delitos del objetivo: principal + asociados (aporte), sin repetir.
+    // Delitos del objetivo: los que aporta (APORTE EN CASOS); si no hay aporte, el delito principal.
     const lista = new Map<string, { aporte: number | null; principal: boolean }>();
     for (const d of delitos) lista.set(d.delito, { aporte: d.aporte, principal: d.delito === base });
-    if (base && !lista.has(base)) lista.set(base, { aporte: null, principal: true });
     if (lista.size === 0) return vacia('delito sin equivalente en la base de delitos');
     const hayZona = comunas.length > 0;
     const det = Array.from(lista.entries()).map(([delito, x]) => ({
@@ -673,7 +709,11 @@ export function Macri() {
         const DIA = 86400000;
         const corteT = corte ? new Date(corte.getFullYear(), corte.getMonth(), corte.getDate()).getTime() : null;
         const ff = o.fechaFinal ? new Date(o.fechaFinal.getFullYear(), o.fechaFinal.getMonth(), o.fechaFinal.getDate()).getTime() : null;
-        const refT = ff != null && corteT != null ? Math.min(ff, corteT) : ff ?? corteT;
+        // Fecha de desarticulación (columna de la matriz). Las columnas y el
+        // aporte se miden hasta el día anterior a ella; sin ella, a la fecha final.
+        const fd = o.fechaDesarticulacion ? new Date(o.fechaDesarticulacion.getFullYear(), o.fechaDesarticulacion.getMonth(), o.fechaDesarticulacion.getDate()).getTime() : null;
+        const refBase = fd != null ? fd - DIA : ff;
+        const refT = refBase != null && corteT != null ? Math.min(refBase, corteT) : refBase ?? corteT;
         const fechaRef = refT != null ? new Date(refT) : null;
         const inicioAnio = fechaRef ? new Date(fechaRef.getFullYear(), 0, 1).getTime() : 0;
         const enComunas = (delito: string, desde: number, hasta: number) => comunas.reduce((t, c) => t + contar(indice.porCai.get(`${delito}|CAI ${c}`), desde, hasta), 0);
@@ -690,7 +730,7 @@ export function Macri() {
         }));
         const conAporte = delitos.filter((d) => d.aporte != null);
         const medibles = conAporte.length ? conAporte : delitos;
-        const evaluacion = evaluarEstructura(o, ff, corteT, comunas, base, delitos, enComunas);
+        const evaluacion = evaluarEstructura(fd, corteT, comunas, base, delitos, enComunas);
         return {
           o, s, zonaTexto, comuna, comunas, fechaRef, evaluacion, delitos, noMedible,
           sinEquivalente: delitos.length === 0,
@@ -746,21 +786,21 @@ export function Macri() {
   }, [filasFiltradas, filtroEstado, filtroAlerta, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function descargarExcel() {
-    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'RELACIÓN APORTE/COMUNA (DESCRIPTIVA)', 'RELACIÓN APORTE/MEPOY (DESCRIPTIVA)', 'FECHA DE REFERENCIA', 'MEPOY: VARIACIÓN TASA DIARIA', 'MEPOY: ESTADO', 'ZONA: VARIACIÓN TASA DIARIA', 'ZONA: ESTADO', 'RESULTADO CONSOLIDADO'];
+    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'RELACIÓN APORTE/COMUNA (DESCRIPTIVA)', 'RELACIÓN APORTE/MEPOY (DESCRIPTIVA)', 'FECHA DE DESARTICULACIÓN', 'MEPOY: VARIACIÓN CASOS', 'MEPOY: ESTADO', 'ZONA: VARIACIÓN CASOS', 'ZONA: ESTADO', 'RESULTADO CONSOLIDADO'];
     const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', '', '', ''];
     const datos = visibles.map((f) => [
       fechaCorta(f.o.fechaFinal), f.o.estadoActual, f.o.grupo, f.o.nombreObjetivo, f.o.delitoPrincipalTexto, f.o.estrategia,
       f.s.seCumple === 'SI' ? 'X' : '', f.s.seCumple === 'NO' ? 'X' : '', f.s.prorroga ? 'X' : '', f.zonaTexto,
-      f.delitos.map((d) => `${d.delito}: ${d.mepoy}`).join('\n'),
-      f.delitos.map((d) => `${d.delito}: ${d.comuna ?? 'n/a'}`).join('\n'),
+      f.evaluacion.mepoy ? f.evaluacion.delitos.map((d) => `${d.delito}: antes ${d.mAntes} · después ${d.mDespues}`).join('\n') : f.delitos.map((d) => `${d.delito}: ${d.mepoy}`).join('\n'),
+      f.evaluacion.zona && f.comunas.length ? f.evaluacion.delitos.map((d) => `${d.delito}: antes ${d.zAntes ?? 0} · después ${d.zDespues ?? 0}`).join('\n') : f.delitos.map((d) => `${d.delito}: ${d.comuna ?? 'n/a'}`).join('\n'),
       f.s.aporte,
       f.aporteTotal > 0 && f.comunaTotal > 0 ? pct(f.aporteTotal, f.comunaTotal) : '',
       f.aporteTotal > 0 && f.mepoyTotal > 0 ? pct(f.aporteTotal, f.mepoyTotal) : '',
-      fechaCorta(f.fechaRef),
+      fechaCorta(f.o.fechaDesarticulacion ?? null),
       f.evaluacion.mepoy?.variacion != null ? textoVar(f.evaluacion.mepoy.variacion) : '',
-      f.evaluacion.mepoy ? f.evaluacion.mepoy.estado + (f.evaluacion.mepoy.causa ? ` (${f.evaluacion.mepoy.causa})` : '') : '',
+      f.evaluacion.mepoy ? etiquetaEstado(f.evaluacion.mepoy.estado) + (f.evaluacion.mepoy.causa ? ` (${f.evaluacion.mepoy.causa})` : '') : '',
       f.evaluacion.zona?.variacion != null ? textoVar(f.evaluacion.zona.variacion) : '',
-      f.evaluacion.zona ? f.evaluacion.zona.estado + (f.evaluacion.zona.causa ? ` (${f.evaluacion.zona.causa})` : '') : '',
+      f.evaluacion.zona ? etiquetaEstado(f.evaluacion.zona.estado) + (f.evaluacion.zona.causa ? ` (${f.evaluacion.zona.causa})` : '') : '',
       textoEfectividad(f),
     ]);
     const hoja = XLSX.utils.aoa_to_sheet([enc1, enc2, ...datos]);
@@ -1039,6 +1079,7 @@ export function Macri() {
                         <td className="px-2 py-2 text-center"><span className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 text-[11px] font-semibold text-slate-600">{i + 1}</span></td>
                         <td className="whitespace-nowrap px-2 py-2">
                           <p className="font-semibold text-slate-700">{fechaCorta(f.o.fechaFinal)}</p>
+                          <p className={`text-[10.5px] font-semibold ${f.o.fechaDesarticulacion ? 'text-[#102746]' : 'text-slate-400'}`} title="FECHA DE DESARTICULACION de la matriz">Desart.: {f.o.fechaDesarticulacion ? fechaCorta(f.o.fechaDesarticulacion) : 'sin fecha'}</p>
                           {f.dias != null && f.s.seCumple !== 'SI' && (
                             <p className={`text-[10.5px] font-semibold ${f.dias < 0 ? 'text-rose-600' : f.dias <= DIAS_ALERTA ? 'text-orange-600' : 'text-slate-500'}`}>
                               {f.dias < 0 ? <><AlertTriangle size={10} className="mr-0.5 inline" />vencido hace {-f.dias} d</> : `faltan ${f.dias} d`}
@@ -1067,18 +1108,22 @@ export function Macri() {
                         )}
                         {visible('mepoy') && (
                           <td className="bg-[#eef8f4] px-2 py-2">
+                            {f.evaluacion.mepoy ? <ColAntesDespues f={f} ambito="mepoy" /> : <>
                             {f.fechaRef && f.delitos.length > 0 && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">a {fechaCorta(f.fechaRef)}</p>}
                             {f.delitos.length === 0 ? <span className="text-slate-400" title="El delito principal no existe en la base de Delictividad">n/a</span> : f.delitos.map((d) => (
                               <p key={d.delito} className="whitespace-nowrap"><span className="text-slate-500">{d.delito}</span> <b className="text-[#102746]">{formatNumero(d.mepoy)}</b></p>
                             ))}
+                            </>}
                           </td>
                         )}
                         {visible('comuna') && (
                           <td className="bg-[#eef8f4] px-2 py-2">
+                            {f.evaluacion.zona && f.comunas.length > 0 ? <ColAntesDespues f={f} ambito="zona" /> : <>
                             {f.delitos.length > 0 && f.comunas.length > 0 && f.fechaRef && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">{f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : `Comuna ${f.comunas[0]}`} · a {fechaCorta(f.fechaRef)}</p>}
                             {f.delitos.length === 0 ? <span className="text-slate-400">n/a</span> : f.comunas.length === 0 ? <span className="text-amber-600">sin zona</span> : f.delitos.map((d) => (
                               <p key={d.delito} className="whitespace-nowrap"><span className="text-slate-500">{d.delito}</span> <b className="text-[#102746]">{formatNumero(d.comuna ?? 0)}</b></p>
                             ))}
+                            </>}
                           </td>
                         )}
                         {visible('aporte') && <td className="px-1 py-1"><CeldaAporte valor={f.s.aporte} onChange={(v) => editar(f.o, { aporte: v })} /></td>}
@@ -1107,7 +1152,7 @@ export function Macri() {
             <div className="m-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-[#f4f7fa] px-3 py-2 text-[11px] text-slate-500">
               <Info size={14} className="mt-[1px] shrink-0 text-[#2f7de1]" />
               <p>
-                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Evaluación antes/después (por estructura): fecha de desarticulación = FECHA FINAL solo si el estado indica desarticulación (finalizado, neutralizado, desarticulado o cerrado); periodo anterior = 1 de enero → día anterior; posterior = día siguiente → corte de la base; el día de la desarticulación no se cuenta. Se evalúan el delito principal y los del aporte, en toda la MEPOY y en la zona de injerencia, comparando la TASA DIARIA (casos ÷ días) porque los periodos tienen distinta duración. Sin casos en el periodo anterior: No evaluable. Es un cambio observado, no una atribución causal; el % del aporte es una relación descriptiva.
+                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Evaluación antes/después (por estructura): se usa la FECHA DE DESARTICULACION de la matriz. Antes = 1 de enero → día anterior a la desarticulación; después = día siguiente → fecha de actualización de la estadística; el día de la desarticulación no se cuenta. Se evalúan los delitos que aporta la estructura (si no registra aporte, el delito principal) en toda la MEPOY y en las comunas de la zona de injerencia. EFECTIVO (en disminución) solo si hay MENOS casos después que antes; si hay más casos es NO EFECTIVO (en aumento). Es un cambio observado, no una atribución causal; el % del aporte es una relación descriptiva.
                 Comuna N se cruza con CAI N de la base de Delictividad. Se cumple, Prórroga, Zona y Aporte se diligencian aquí y se guardan con el botón “Guardar”.
               </p>
             </div>
