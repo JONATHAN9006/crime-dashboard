@@ -4,8 +4,10 @@ import {
   AlertTriangle, CalendarClock, CalendarDays, CalendarRange, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardList, Clock, CloudUpload, Columns3,
   Crosshair, FileCheck2, FileSpreadsheet, FileText, FilterX, Hourglass, Info, Layers, ListChecks, MapPin, RefreshCcw, Save, Search,
   SlidersHorizontal, Target, Undo2, Upload, Users, X,
+  ArrowBigDown, ArrowBigUp, BarChart3, Bike, Car, Equal, Footprints, HandCoins, HeartCrack, House, Landmark, Link, Scale, ShieldAlert, Siren, Skull, Smartphone, Store, UserX, type LucideIcon,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { ImpactoMacri, concluir, variacionPct } from '../components/macri/ImpactoMacri';
 import { AporteBarList } from '../components/charts/AporteBarList';
 import { MultiSelect } from '../components/filters/MultiSelect';
 import { IconoTitulo } from '../components/rnmc/RankingRnmc';
@@ -162,37 +164,25 @@ function evaluarAmbito(antes: number, despues: number, diasAntes: number, diasDe
   const tasaDespues = diasDespues > 0 ? despues / diasDespues : null;
   if (sinZona) return { antes, despues, tasaAntes, tasaDespues, variacion: null, estado: 'No evaluable', causa: sinZona };
   // Se comparan los CASOS: después < antes = reducción; después > antes = aumento.
-  const variacion = antes > 0 ? ((despues - antes) / antes) * 100 : null;
-  const estado: EstadoAmbito = despues < antes ? 'Hubo reducción' : despues > antes ? 'Hubo aumento' : 'Sin variación';
-  return { antes, despues, tasaAntes, tasaDespues, variacion, estado, causa: antes === 0 && despues > 0 ? 'sin casos antes' : null };
+  // Fórmula: ((casos después − casos antes) / casos antes) × 100. Sin casos antes: No evaluable.
+  const variacion = variacionPct(antes, despues);
+  if (variacion == null) return { antes, despues, tasaAntes, tasaDespues, variacion: null, estado: 'No evaluable', causa: 'sin casos en el periodo anterior' };
+  const estado: EstadoAmbito = variacion < 0 ? 'Hubo reducción' : variacion > 0 ? 'Hubo aumento' : 'Sin variación';
+  return { antes, despues, tasaAntes, tasaDespues, variacion, estado, causa: null };
 }
 
 /** Texto del estado de un ámbito: efectivo solo si hay MENOS casos después que antes. */
 function etiquetaEstado(e: EstadoAmbito): string {
-  return e === 'Hubo reducción' ? 'Efectivo · en disminución' : e === 'Hubo aumento' ? 'No efectivo · en aumento' : e === 'Sin variación' ? 'No efectivo · sin variación' : 'No evaluable';
+  return e === 'Hubo reducción' ? 'Reducción' : e === 'Hubo aumento' ? 'Aumento' : e === 'Sin variación' ? 'Sin variación' : 'No evaluable';
 }
 
 function consolidar(m: Ambito | null, z: Ambito | null): string {
-  if (!m || !z) return 'Sin información suficiente';
-  const ne = (a: Ambito) => a.estado === 'No evaluable';
-  if (ne(m) && ne(z)) return 'Sin información suficiente';
-  const baja = (a: Ambito) => a.estado === 'Hubo reducción';
-  const sube = (a: Ambito) => a.estado === 'Hubo aumento';
-  if (ne(z)) return baja(m) ? 'EFECTIVO · disminución en MEPOY (zona no evaluable)' : `NO EFECTIVO · ${sube(m) ? 'aumento' : 'sin variación'} en MEPOY (zona no evaluable)`;
-  if (ne(m)) return baja(z) ? 'EFECTIVO · disminución en la zona (MEPOY no evaluable)' : `NO EFECTIVO · ${sube(z) ? 'aumento' : 'sin variación'} en la zona (MEPOY no evaluable)`;
-  if (baja(m) && baja(z)) return 'EFECTIVO · disminución en MEPOY y en la zona';
-  if (baja(m) && !sube(z)) return 'EFECTIVO · disminución en MEPOY, zona sin variación';
-  if (baja(z) && !sube(m)) return 'EFECTIVO · disminución en la zona, MEPOY sin variación';
-  if (baja(m) && sube(z)) return 'PARCIAL · disminución en MEPOY, aumento en la zona';
-  if (baja(z) && sube(m)) return 'PARCIAL · disminución en la zona, aumento en MEPOY';
-  if (sube(m) && sube(z)) return 'NO EFECTIVO · aumento en MEPOY y en la zona';
-  return `NO EFECTIVO · ${sube(m) ? 'aumento en MEPOY' : sube(z) ? 'aumento en la zona' : 'sin variación'}`;
+  return concluir(m, z);
 }
 
 function textoEfectividad(f: FilaCalculada): string {
   const e = f.evaluacion;
-  if (e.noEvaluable) return `No evaluable: ${e.noEvaluable}`;
-  return e.consolidado;
+  return e.noEvaluable ? 'NO EVALUABLE' : e.consolidado;
 }
 
 /** Hoja de auditoría: una fila por delito de cada estructura + fila TOTAL. */
@@ -232,30 +222,83 @@ const textoVar = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}
 const tonoEstado = (e: EstadoAmbito) => (e === 'Hubo reducción' ? { txt: 'text-emerald-700', bg: 'bg-emerald-50', borde: 'border-emerald-200', flecha: '↓' } : e === 'Hubo aumento' ? { txt: 'text-rose-700', bg: 'bg-rose-50', borde: 'border-rose-200', flecha: '↑' } : { txt: 'text-slate-600', bg: 'bg-slate-100', borde: 'border-slate-200', flecha: '=' });
 
 /** Columnas Delictividad MEPOY / Delitos comuna: casos antes y después de la desarticulación, por delito. */
+/** Ícono por delito (genérico si no hay uno propio). */
+function iconoDelito(delito: string): LucideIcon {
+  const d = delito.toUpperCase();
+  if (d.includes('MOTO')) return Bike;
+  if (d.includes('AUTOMOTOR')) return Car;
+  if (d.includes('PERSONA') && d.startsWith('H.')) return Footprints;
+  if (d.includes('RESIDENC')) return House;
+  if (d.includes('COMERCIO')) return Store;
+  if (d.includes('CELULAR')) return Smartphone;
+  if (d.includes('FINANCIER')) return Landmark;
+  if (d.includes('SEMOVIENT')) return Link;
+  if (d.includes('HOMICIDIO')) return Skull;
+  if (d.includes('LESION')) return Siren;
+  if (d.includes('INTRAFAMILIAR')) return HeartCrack;
+  if (d.includes('SEXUAL')) return ShieldAlert;
+  if (d.includes('SECUESTRO')) return UserX;
+  if (d.includes('EXTORSION')) return HandCoins;
+  return Scale;
+}
+
+/** Tarjeta de un delito: antes vs. después de la desarticulación + variación. */
+function TarjetaAntesDespues({ nombre, Icono, antes, despues, rangoA, rangoD, total }: { nombre: string; Icono: LucideIcon; antes: number; despues: number; rangoA: string; rangoD: string; total?: boolean }) {
+  const dif = despues - antes;
+  const v = antes > 0 ? (dif / antes) * 100 : null;
+  const tono = dif > 0
+    ? { caja: 'bg-rose-50 border-rose-200', num: 'text-rose-600', tit: 'text-rose-600', franja: 'bg-rose-50 border-rose-200', txt: 'text-rose-700', pill: 'border-rose-300 bg-white text-rose-600', etiqueta: 'Aumento', Flecha: ArrowBigUp }
+    : dif < 0
+      ? { caja: 'bg-emerald-50 border-emerald-200', num: 'text-emerald-600', tit: 'text-emerald-700', franja: 'bg-emerald-50 border-emerald-200', txt: 'text-emerald-700', pill: 'border-emerald-300 bg-white text-emerald-700', etiqueta: 'Disminución', Flecha: ArrowBigDown }
+      : { caja: 'bg-slate-50 border-slate-200', num: 'text-slate-600', tit: 'text-slate-600', franja: 'bg-slate-50 border-slate-200', txt: 'text-slate-600', pill: 'border-slate-300 bg-white text-slate-600', etiqueta: 'Sin variación', Flecha: Equal };
+  return (
+    <div className={`overflow-hidden rounded-xl border bg-white shadow-sm ${total ? 'border-[#102746]/40' : 'border-[#d5e1ef]'}`}>
+      <div className="grid grid-cols-[78px_1fr_1fr] items-stretch gap-1.5 p-1.5">
+        <div className={`flex flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-center ${total ? 'border-[#102746] bg-[#102746] text-white' : 'border-[#cfe0f3] bg-[#eaf2fc] text-[#102746]'}`}>
+          <Icono size={24} strokeWidth={1.8} />
+          <p className="mt-0.5 text-[10.5px] font-bold leading-tight">{nombre}</p>
+        </div>
+        <div className="flex flex-col items-center justify-center rounded-lg border border-[#e3eaf3] bg-white px-1 py-1 text-center">
+          <p className="text-[11px] font-bold text-[#102746]">Antes</p>
+          <p className="text-[24px] font-extrabold leading-none text-[#102746]">{formatNumero(antes)}</p>
+          <p className="mt-0.5 text-[9.5px] text-slate-500">({rangoA})</p>
+        </div>
+        <div className={`flex flex-col items-center justify-center rounded-lg border px-1 py-1 text-center ${tono.caja}`}>
+          <p className={`text-[11px] font-bold ${tono.tit}`}>Después</p>
+          <p className={`text-[24px] font-extrabold leading-none ${tono.num}`}>{formatNumero(despues)}</p>
+          <p className="mt-0.5 text-[9.5px] text-slate-500">({rangoD})</p>
+        </div>
+      </div>
+      <div className={`mx-1.5 mb-1.5 flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1 ${tono.franja}`}>
+        <span className={`flex items-center gap-1 text-[12px] font-bold ${tono.txt}`}>
+          <tono.Flecha size={18} className="shrink-0" fill="currentColor" />
+          Variación: <span className="text-[14px] font-extrabold">{v != null ? `${v > 0 ? '+' : ''}${formatDecimal(v, 1)} %` : `${dif > 0 ? '+' : ''}${formatNumero(dif)} casos`}</span>
+        </span>
+        <span className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${tono.pill}`}><BarChart3 size={13} />{tono.etiqueta}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Columnas Delictividad MEPOY / Delitos comuna: casos antes y después de la desarticulación, por delito. */
 function ColAntesDespues({ f, ambito }: { f: FilaCalculada; ambito: 'mepoy' | 'zona' }) {
   const e = f.evaluacion;
   if (!e.rangoAntes || !e.rangoDespues || !e.mepoy || !e.zona) return null;
   const tot = ambito === 'mepoy' ? e.mepoy : e.zona;
-  const c = (a: number, d: number) => (d < a ? 'text-emerald-700' : d > a ? 'text-rose-700' : 'text-slate-600');
+  const rangoA = `${fechaCorta(e.rangoAntes[0]).slice(0, 5)} – ${fechaCorta(e.rangoAntes[1]).slice(0, 5)}`;
+  const rangoD = `${fechaCorta(e.rangoDespues[0]).slice(0, 5)} – ${fechaCorta(e.rangoDespues[1]).slice(0, 5)}`;
   return (
-    <div className="text-[11.5px]">
-      {ambito === 'zona' && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">{f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : `Comuna ${f.comunas[0]}`}</p>}
-      <table className="w-full">
-        <thead>
-          <tr className="text-[9.5px] text-slate-500">
-            <th className="pr-1 text-left font-semibold">Delito</th>
-            <th className="px-1 text-right font-semibold" title={`${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])}`}>Antes<br /><span className="font-normal">{fechaCorta(e.rangoAntes[0]).slice(0, 5)}–{fechaCorta(e.rangoAntes[1]).slice(0, 5)}</span></th>
-            <th className="pl-1 text-right font-semibold" title={`${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])}`}>Después<br /><span className="font-normal">{fechaCorta(e.rangoDespues[0]).slice(0, 5)}–{fechaCorta(e.rangoDespues[1]).slice(0, 5)}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {e.delitos.map((d) => {
-            const a = ambito === 'mepoy' ? d.mAntes : d.zAntes ?? 0, de = ambito === 'mepoy' ? d.mDespues : d.zDespues ?? 0;
-            return <tr key={d.delito}><td className="whitespace-nowrap pr-1 text-slate-500">{d.delito}</td><td className="px-1 text-right font-bold text-[#102746]">{formatNumero(a)}</td><td className={`pl-1 text-right font-bold ${c(a, de)}`}>{formatNumero(de)}</td></tr>;
-          })}
-          {e.delitos.length > 1 && <tr className="border-t border-slate-300"><td className="pr-1 font-semibold text-slate-600">Total</td><td className="px-1 text-right font-extrabold text-[#102746]">{formatNumero(tot.antes)}</td><td className={`pl-1 text-right font-extrabold ${c(tot.antes, tot.despues)}`}>{formatNumero(tot.despues)}</td></tr>}
-        </tbody>
-      </table>
+    <div className="w-[330px] space-y-1.5" title={`Antes: ${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])} · Después: ${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])} · El día de la desarticulación (${fechaCorta(e.fechaDesarticulacion)}) no se cuenta`}>
+      {ambito === 'zona' && (
+        <p className="flex items-center gap-1 text-[10.5px] font-bold text-[#102746]"><MapPin size={12} />{f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : `Comuna ${f.comunas[0]}`}</p>
+      )}
+      {e.delitos.map((d) => (
+        <TarjetaAntesDespues
+          key={d.delito} nombre={d.delito} Icono={iconoDelito(d.delito)} rangoA={rangoA} rangoD={rangoD}
+          antes={ambito === 'mepoy' ? d.mAntes : d.zAntes ?? 0} despues={ambito === 'mepoy' ? d.mDespues : d.zDespues ?? 0}
+        />
+      ))}
+      {e.delitos.length > 1 && <TarjetaAntesDespues total nombre="Total" Icono={ListChecks} antes={tot.antes} despues={tot.despues} rangoA={rangoA} rangoD={rangoD} />}
     </div>
   );
 }
@@ -284,6 +327,41 @@ function BloqueAmbito({ icono, titulo, nota, a }: { icono: ReactNode; titulo: st
         <p className={`text-[14px] font-extrabold leading-tight ${t.txt}`}>{a.estado === 'No evaluable' ? 'No evaluable' : `${t.flecha} ${a.variacion != null ? textoVar(a.variacion) : `${formatNumero(a.despues - a.antes)} casos`}`}</p>
         <p className="text-[9.5px] font-semibold text-slate-600">{a.estado === 'No evaluable' ? a.causa : `${a.despues - a.antes > 0 ? '+' : ''}${formatNumero(a.despues - a.antes)} casos · ${etiquetaEstado(a.estado)}`}</p>
       </div>
+    </div>
+  );
+}
+
+/** ¿Impactó la reducción? Solo SÍ cuando hay MENOS casos después de la desarticulación que antes. */
+function veredictoImpacto(f: FilaCalculada, ambito: 'mepoy' | 'zona'): { si: boolean | null; texto: string; detalle: string } {
+  const e = f.evaluacion;
+  if (e.noEvaluable) return { si: null, texto: 'Sin evaluar', detalle: e.noEvaluable };
+  const a = ambito === 'mepoy' ? e.mepoy : e.zona;
+  if (!a || a.estado === 'No evaluable') return { si: null, texto: 'Sin evaluar', detalle: a?.causa ?? 'sin datos' };
+  const detalle = `Casos ${ambito === 'mepoy' ? 'MEPOY' : 'comuna'}: ${a.antes} antes (${fechaCorta(e.rangoAntes![0])} a ${fechaCorta(e.rangoAntes![1])}) · ${a.despues} después (${fechaCorta(e.rangoDespues![0])} a ${fechaCorta(e.rangoDespues![1])})`;
+  return a.despues < a.antes ? { si: true, texto: 'SÍ impactó la reducción', detalle } : { si: false, texto: 'NO impactó la reducción', detalle };
+}
+
+/** Impacto en reducción: % del aporte en comuna y en MEPOY y, debajo, si impactó o no la reducción. */
+function ImpactoSimple({ f }: { f: FilaCalculada }) {
+  const bloques = [
+    { k: 'Comuna', total: f.comunaTotal, v: f.aporteTotal > 0 && f.comunaTotal > 0 ? (f.aporteTotal / f.comunaTotal) * 100 : null, ver: f.comunas.length ? veredictoImpacto(f, 'zona') : { si: null, texto: 'Sin zona', detalle: 'sin zona de injerencia registrada' } },
+    { k: 'MEPOY', total: f.mepoyTotal, v: f.aporteTotal > 0 && f.mepoyTotal > 0 ? (f.aporteTotal / f.mepoyTotal) * 100 : null, ver: veredictoImpacto(f, 'mepoy') },
+  ];
+  return (
+    <div className="grid w-[260px] grid-cols-2 gap-1.5" data-efectividad={textoEfectividad(f)}>
+      {bloques.map((b) => (
+        <div key={b.k} className="flex flex-col overflow-hidden rounded-lg border border-[#c9d6e8] bg-white">
+          <p className="bg-[#102746] py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{b.k}</p>
+          <p className="pt-1 text-[20px] font-extrabold leading-none text-[#102746]">{b.v != null ? `${formatDecimal(b.v, 1)}%` : '—'}</p>
+          <p className="px-1 pb-1 text-[9.5px] text-slate-500">{b.v != null ? `${f.aporteTotal} de ${formatNumero(b.total)} casos` : 'sin aporte'}</p>
+          <p
+            title={b.ver.detalle}
+            className={`mt-auto px-1 py-1 text-[10.5px] font-extrabold leading-tight ${b.ver.si === true ? 'bg-emerald-100 text-emerald-700' : b.ver.si === false ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500'}`}
+          >
+            {b.ver.si === true ? '✓ ' : b.ver.si === false ? '✗ ' : ''}{b.ver.texto}
+          </p>
+        </div>
+      ))}
     </div>
   );
 }
@@ -409,7 +487,20 @@ function Marca({ activo, onClick, color, titulo }: { activo: boolean; onClick: (
   );
 }
 
-function CeldaAporte({ valor, onChange }: { valor: string; onChange: (v: string) => void }) {
+/** Líneas del aporte para mostrar: casos + delito (sin alterar lo registrado). */
+function lineasAporte(valor: string, delitoPrincipal: string | null): { casos: number | null; delito: string; medible: boolean }[] {
+  const crudo = String(valor ?? '').trim();
+  if (!crudo) return [];
+  if (/^\d+(?:[.,]\d+)?$/.test(crudo)) return [{ casos: Number(crudo.replace(',', '.')), delito: delitoPrincipal ?? 'delito principal', medible: !!delitoPrincipal }];
+  return crudo.split(/\n|;|,|\+|\s+Y\s+/i).map((p) => p.trim()).filter(Boolean).map((p) => {
+    const m = p.match(/^(\d+)\s+(.+)$/);
+    if (!m) return { casos: null, delito: p, medible: false };
+    const d = delitoDashboard(m[2]);
+    return { casos: Number(m[1]), delito: d ?? m[2].trim().toLowerCase(), medible: !!d };
+  });
+}
+
+function CeldaAporte({ valor, onChange, delitoPrincipal }: { valor: string; onChange: (v: string) => void; delitoPrincipal: string | null }) {
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(valor);
   if (editando) {
@@ -428,7 +519,21 @@ function CeldaAporte({ valor, onChange }: { valor: string; onChange: (v: string)
   }
   return (
     <button type="button" onClick={() => { setTexto(valor); setEditando(true); }} className="w-full min-w-[110px] whitespace-pre-line rounded px-1.5 py-1 text-left text-xs hover:bg-emerald-50" title="Clic para editar (Enter guarda, Shift+Enter nueva línea)">
-      {valor || <span className="text-slate-300">+ agregar</span>}
+      {valor ? (() => {
+        const ls = lineasAporte(valor, delitoPrincipal);
+        const total = ls.reduce((t, l) => t + (l.casos ?? 0), 0);
+        return (
+          <span className="block space-y-0.5">
+            {ls.map((l, i) => (
+              <span key={i} className="flex items-baseline gap-1 whitespace-nowrap">
+                {l.casos != null && <b className="text-[13px] font-extrabold text-[#102746]">{formatNumero(l.casos)}</b>}
+                <span className={l.medible ? 'text-slate-600' : 'text-slate-400'}>{l.casos != null ? `caso${l.casos === 1 ? '' : 's'} de ` : ''}{l.delito}{!l.medible && l.casos != null && <span className="ml-0.5 text-[9.5px] italic">(sin equivalente)</span>}</span>
+              </span>
+            ))}
+            {ls.filter((l) => l.casos != null).length > 1 && <span className="mt-0.5 block border-t border-slate-200 pt-0.5 text-[10.5px] font-bold text-[#102746]">Total: {formatNumero(total)} casos</span>}
+          </span>
+        );
+      })() : <span className="text-slate-300">+ agregar</span>}
     </button>
   );
 }
@@ -725,7 +830,7 @@ export function Macri() {
         // aporte se miden hasta el día anterior a ella; sin ella, a la fecha final.
         const fechaDesart = fechaDesartDe(o, s);
         const fd = fechaDesart ? new Date(fechaDesart.getFullYear(), fechaDesart.getMonth(), fechaDesart.getDate()).getTime() : null;
-        const refBase = fd != null ? fd - DIA : ff;
+        const refBase = ff;
         const refT = refBase != null && corteT != null ? Math.min(refBase, corteT) : refBase ?? corteT;
         const fechaRef = refT != null ? new Date(refT) : null;
         const inicioAnio = fechaRef ? new Date(fechaRef.getFullYear(), 0, 1).getTime() : 0;
@@ -799,22 +904,22 @@ export function Macri() {
   }, [filasFiltradas, filtroEstado, filtroAlerta, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function descargarExcel() {
-    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'RELACIÓN APORTE/COMUNA (DESCRIPTIVA)', 'RELACIÓN APORTE/MEPOY (DESCRIPTIVA)', 'FECHA DE DESARTICULACIÓN', 'MEPOY: VARIACIÓN CASOS', 'MEPOY: ESTADO', 'ZONA: VARIACIÓN CASOS', 'ZONA: ESTADO', 'RESULTADO CONSOLIDADO'];
+    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO MEPOY (VARIACIÓN %)', 'IMPACTO ZONA (VARIACIÓN %)', 'FECHA DE DESARTICULACIÓN', 'MEPOY: CASOS ANTES → DESPUÉS', 'ZONA: CASOS ANTES → DESPUÉS', 'MEPOY: RESULTADO', 'ZONA: RESULTADO', 'RESULTADO DE LA EVALUACIÓN'];
     const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', '', '', ''];
     const datos = visibles.map((f) => [
       fechaCorta(f.o.fechaFinal), f.o.estadoActual, f.o.grupo, f.o.nombreObjetivo, f.o.delitoPrincipalTexto, f.o.estrategia,
       f.s.seCumple === 'SI' ? 'X' : '', f.s.seCumple === 'NO' ? 'X' : '', f.s.prorroga ? 'X' : '', f.zonaTexto,
-      f.evaluacion.mepoy ? f.evaluacion.delitos.map((d) => `${d.delito}: antes ${d.mAntes} · después ${d.mDespues}`).join('\n') : f.delitos.map((d) => `${d.delito}: ${d.mepoy}`).join('\n'),
-      f.evaluacion.zona && f.comunas.length ? f.evaluacion.delitos.map((d) => `${d.delito}: antes ${d.zAntes ?? 0} · después ${d.zDespues ?? 0}`).join('\n') : f.delitos.map((d) => `${d.delito}: ${d.comuna ?? 'n/a'}`).join('\n'),
+      f.delitos.map((d) => `${d.delito}: ${d.mepoy}`).join('\n'),
+      f.delitos.map((d) => `${d.delito}: ${d.comuna ?? 'n/a'}`).join('\n'),
       f.s.aporte,
-      f.aporteTotal > 0 && f.comunaTotal > 0 ? pct(f.aporteTotal, f.comunaTotal) : '',
-      f.aporteTotal > 0 && f.mepoyTotal > 0 ? pct(f.aporteTotal, f.mepoyTotal) : '',
+      f.evaluacion.mepoy?.variacion != null ? textoVar(f.evaluacion.mepoy.variacion) : 'No evaluable',
+      f.evaluacion.zona?.variacion != null ? textoVar(f.evaluacion.zona.variacion) : 'No evaluable',
       fechaCorta(f.fechaDesart),
-      f.evaluacion.mepoy?.variacion != null ? textoVar(f.evaluacion.mepoy.variacion) : '',
+      f.evaluacion.mepoy && !f.evaluacion.noEvaluable ? `${f.evaluacion.mepoy.antes} → ${f.evaluacion.mepoy.despues}` : '',
+      f.evaluacion.zona && f.comunas.length && !f.evaluacion.noEvaluable ? `${f.evaluacion.zona.antes} → ${f.evaluacion.zona.despues}` : '',
       f.evaluacion.mepoy ? etiquetaEstado(f.evaluacion.mepoy.estado) + (f.evaluacion.mepoy.causa ? ` (${f.evaluacion.mepoy.causa})` : '') : '',
-      f.evaluacion.zona?.variacion != null ? textoVar(f.evaluacion.zona.variacion) : '',
       f.evaluacion.zona ? etiquetaEstado(f.evaluacion.zona.estado) + (f.evaluacion.zona.causa ? ` (${f.evaluacion.zona.causa})` : '') : '',
-      textoEfectividad(f),
+      f.evaluacion.noEvaluable ? `NO EVALUABLE (${f.evaluacion.noEvaluable})` : f.evaluacion.consolidado,
     ]);
     const hoja = XLSX.utils.aoa_to_sheet([enc1, enc2, ...datos]);
     hoja['!merges'] = [
@@ -1079,8 +1184,8 @@ export function Macri() {
                     <th colSpan={2} className="border border-white/10 px-2 py-1 text-center font-bold">Se cumple</th>
                     <th className="border border-white/10 px-2 py-1 text-center font-bold">Prórroga</th>
                     {visible('zona') && <th rowSpan={2} className="border border-white/10 px-2 py-2 text-left font-bold">Zona injerencia</th>}
-                    {visible('mepoy') && <th rowSpan={2} className="border border-white/10 bg-[#006F68] px-2 py-2 text-left font-bold">Delictividad MEPOY</th>}
-                    {visible('comuna') && <th rowSpan={2} className="border border-white/10 bg-[#006F68] px-2 py-2 text-left font-bold">Delitos comuna</th>}
+                    {visible('mepoy') && <th rowSpan={2} className="border border-white/10 bg-[#0b2a55] px-2 py-2 text-left font-bold">Delictividad MEPOY</th>}
+                    {visible('comuna') && <th rowSpan={2} className="border border-white/10 bg-[#0b2a55] px-2 py-2 text-left font-bold">Delitos comuna</th>}
                     {visible('aporte') && <th rowSpan={2} className="border border-white/10 px-2 py-2 text-left font-bold">Aporte en casos</th>}
                     {visible('impacto') && <th rowSpan={2} className="border border-white/10 px-2 py-2 text-center font-bold">Impacto en reducción</th>}
                   </tr>
@@ -1141,29 +1246,30 @@ export function Macri() {
                         )}
                         {visible('mepoy') && (
                           <td className="bg-[#eef8f4] px-2 py-2">
-                            {f.evaluacion.mepoy ? <ColAntesDespues f={f} ambito="mepoy" /> : <>
                             {f.fechaRef && f.delitos.length > 0 && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">a {fechaCorta(f.fechaRef)}</p>}
                             {f.delitos.length === 0 ? <span className="text-slate-400" title="El delito principal no existe en la base de Delictividad">n/a</span> : f.delitos.map((d) => (
                               <p key={d.delito} className="whitespace-nowrap"><span className="text-slate-500">{d.delito}</span> <b className="text-[#102746]">{formatNumero(d.mepoy)}</b></p>
                             ))}
-                            </>}
                           </td>
                         )}
                         {visible('comuna') && (
                           <td className="bg-[#eef8f4] px-2 py-2">
-                            {f.evaluacion.zona && f.comunas.length > 0 ? <ColAntesDespues f={f} ambito="zona" /> : <>
                             {f.delitos.length > 0 && f.comunas.length > 0 && f.fechaRef && <p className="mb-0.5 text-[10px] font-semibold text-slate-500">{f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : `Comuna ${f.comunas[0]}`} · a {fechaCorta(f.fechaRef)}</p>}
                             {f.delitos.length === 0 ? <span className="text-slate-400">n/a</span> : f.comunas.length === 0 ? <span className="text-amber-600">sin zona</span> : f.delitos.map((d) => (
                               <p key={d.delito} className="whitespace-nowrap"><span className="text-slate-500">{d.delito}</span> <b className="text-[#102746]">{formatNumero(d.comuna ?? 0)}</b></p>
                             ))}
-                            </>}
                           </td>
                         )}
-                        {visible('aporte') && <td className="px-1 py-1"><CeldaAporte valor={f.s.aporte} onChange={(v) => editar(f.o, { aporte: v })} /></td>}
+                        {visible('aporte') && <td className="px-1 py-1"><CeldaAporte valor={f.s.aporte} delitoPrincipal={delitoDashboard(f.o.delitoPrincipal)} onChange={(v) => editar(f.o, { aporte: v })} /></td>}
                         {visible('impacto') && (
                           <td className="px-2 py-2 text-center">
                             {relacion != null || f.delitos.length > 0 ? (
-                              <PanelImpacto f={f} relacion={relacion} />
+                              <ImpactoMacri
+                                mepoy={f.evaluacion.mepoy} zona={f.evaluacion.zona}
+                                zonaTexto={f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : f.comunas.length ? `Comuna ${f.comunas[0]}` : 'Sin zona registrada'}
+                                periodo={f.evaluacion.rangoAntes && f.evaluacion.rangoDespues ? `Antes ${fechaCorta(f.evaluacion.rangoAntes[0])}–${fechaCorta(f.evaluacion.rangoAntes[1])} · Después ${fechaCorta(f.evaluacion.rangoDespues[0])}–${fechaCorta(f.evaluacion.rangoDespues[1])}` : null}
+                                motivo={f.evaluacion.noEvaluable ? `No evaluable: ${f.evaluacion.noEvaluable}` : null}
+                              />
                             ) : f.noMedible ? (
                               <span className="text-[10px] text-slate-500" title="Resultado no medible en casos de delictividad">{f.noMedible}</span>
                             ) : f.aporteTotal > 0 && f.comunas.length === 0 ? (
@@ -1185,7 +1291,7 @@ export function Macri() {
             <div className="m-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-[#f4f7fa] px-3 py-2 text-[11px] text-slate-500">
               <Info size={14} className="mt-[1px] shrink-0 text-[#2f7de1]" />
               <p>
-                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Evaluación antes/después (por estructura): se usa la FECHA DE DESARTICULACION de la matriz. Antes = 1 de enero → día anterior a la desarticulación; después = día siguiente → fecha de actualización de la estadística; el día de la desarticulación no se cuenta. Se evalúan los delitos que aporta la estructura (si no registra aporte, el delito principal) en toda la MEPOY y en las comunas de la zona de injerencia. EFECTIVO (en disminución) solo si hay MENOS casos después que antes; si hay más casos es NO EFECTIVO (en aumento). Es un cambio observado, no una atribución causal; el % del aporte es una relación descriptiva.
+                Delictividad MEPOY y Delitos comuna se miden del 1 de enero a la FECHA FINAL de cada objetivo (fecha de desarticulación). Con varias comunas en la zona de injerencia se suman los delitos de todas. Impacto en reducción = aporte en casos ÷ delitos de esos tipos en la(s) comuna(s); debajo, frente a toda la MEPOY. Impacto en reducción: variación % = ((casos después − casos antes) ÷ casos antes) × 100 de los delitos de la estructura, en toda la MEPOY y en la zona de injerencia. Antes = 1 de enero → día anterior a la desarticulación; después = día siguiente → corte (el día de la desarticulación no se cuenta). Negativo = reducción (verde), positivo = aumento (rojo), cero = sin variación; sin casos antes o sin fecha de desarticulación = No evaluable. La conclusión describe el comportamiento observado, no demuestra causalidad. El aporte en casos es un indicador independiente.
                 Comuna N se cruza con CAI N de la base de Delictividad. Se cumple, Prórroga, Zona y Aporte se diligencian aquí y se guardan con el botón “Guardar”.
               </p>
             </div>
