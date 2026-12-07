@@ -3,13 +3,14 @@ import { formatDecimal, formatNumero } from '../../utils/aggregations';
 
 /** Datos de un ámbito (MEPOY o zona) para la tarjeta de impacto. */
 export interface AmbitoImpacto {
-  /** Casos del periodo anterior y posterior a la desarticulación. */
-  antes: number;
-  despues: number;
-  /** ((después − antes) / antes) × 100; null = no evaluable. */
-  variacion: number | null;
-  /** Motivo cuando no es evaluable. */
-  causa: string | null;
+  /** Casos aportados por la estructura. */
+  aporte: number;
+  /** Casos del delito en el año (1 ene → corte). */
+  total: number;
+  /** Casos del delito en el mismo periodo del año anterior. */
+  anterior: number;
+  /** Año actual / anterior (para las etiquetas). */
+  anio: number;
 }
 
 export type Conclusion =
@@ -19,18 +20,20 @@ export type Conclusion =
   | 'NO SE EVIDENCIA REDUCCIÓN'
   | 'NO EVALUABLE';
 
-/** Variación % según la fórmula pedida; null si el valor anterior es cero. */
-export function variacionPct(antes: number, despues: number): number | null {
-  return antes > 0 ? ((despues - antes) / antes) * 100 : null;
+/** Variación % = ((actual − anterior) / anterior) × 100; null si el anterior es cero. */
+export function variacionPct(anterior: number, actual: number): number | null {
+  return anterior > 0 ? ((actual - anterior) / anterior) * 100 : null;
 }
 
 type Sentido = 'reduccion' | 'aumento' | 'igual' | 'ne';
 export function sentido(a: AmbitoImpacto | null): Sentido {
-  if (!a || a.variacion == null) return 'ne';
-  return a.variacion < 0 ? 'reduccion' : a.variacion > 0 ? 'aumento' : 'igual';
+  if (!a) return 'ne';
+  const v = variacionPct(a.anterior, a.total);
+  if (v == null) return 'ne';
+  return v < 0 ? 'reduccion' : v > 0 ? 'aumento' : 'igual';
 }
 
-/** Conclusión: solo se habla de reducción cuando la variación es negativa. */
+/** Conclusión: solo se habla de reducción cuando el delito bajó. */
 export function concluir(m: AmbitoImpacto | null, z: AmbitoImpacto | null): Conclusion {
   const sm = sentido(m), sz = sentido(z);
   if (sm === 'ne' || sz === 'ne') return 'NO EVALUABLE';
@@ -41,15 +44,17 @@ export function concluir(m: AmbitoImpacto | null, z: AmbitoImpacto | null): Conc
 }
 
 const TONO = {
-  reduccion: { borde: 'border-emerald-300', fondo: 'bg-emerald-50', num: 'text-emerald-600', chip: 'bg-emerald-600 text-white', texto: 'Reducción', Icono: ArrowBigDown },
-  aumento: { borde: 'border-rose-300', fondo: 'bg-rose-50', num: 'text-rose-600', chip: 'bg-rose-600 text-white', texto: 'Aumento', Icono: ArrowBigUp },
-  igual: { borde: 'border-slate-300', fondo: 'bg-slate-50', num: 'text-slate-600', chip: 'bg-slate-500 text-white', texto: 'Sin variación', Icono: Equal },
-  ne: { borde: 'border-slate-300', fondo: 'bg-slate-50', num: 'text-slate-400', chip: 'bg-slate-400 text-white', texto: 'No evaluable', Icono: Equal },
+  reduccion: { borde: 'border-emerald-300', chip: 'bg-emerald-600 text-white', txt: 'text-emerald-700', texto: 'Se evidencia reducción', Icono: ArrowBigDown },
+  aumento: { borde: 'border-rose-300', chip: 'bg-rose-600 text-white', txt: 'text-rose-600', texto: 'No se evidencia reducción', Icono: ArrowBigUp },
+  igual: { borde: 'border-slate-300', chip: 'bg-slate-500 text-white', txt: 'text-slate-600', texto: 'Sin variación', Icono: Equal },
+  ne: { borde: 'border-slate-300', chip: 'bg-slate-400 text-white', txt: 'text-slate-500', texto: 'No evaluable', Icono: Equal },
 } as const;
 
 function Tarjeta({ titulo, subtitulo, icono, a }: { titulo: string; subtitulo: string; icono: React.ReactNode; a: AmbitoImpacto | null }) {
   const s = sentido(a);
   const t = TONO[s];
+  const impacto = a && a.aporte > 0 && a.total > 0 ? (a.aporte / a.total) * 100 : null;
+  const v = a ? variacionPct(a.anterior, a.total) : null;
   return (
     <div className={`flex min-w-0 flex-col overflow-hidden rounded-xl border-2 ${t.borde} bg-white shadow-sm`}>
       <div className="flex items-center gap-1.5 bg-gradient-to-r from-[#0b1f3f] to-[#123a6b] px-2 py-1.5 text-white">
@@ -59,46 +64,49 @@ function Tarjeta({ titulo, subtitulo, icono, a }: { titulo: string; subtitulo: s
           <p className="truncate text-[9.5px] text-sky-100/80">{subtitulo}</p>
         </div>
       </div>
-      <div className={`flex flex-1 flex-col items-center justify-center gap-1 px-1.5 py-2 ${t.fondo}`}>
-        <div className={`flex items-center gap-0.5 ${t.num}`}>
-          {s !== 'ne' && <t.Icono size={22} fill="currentColor" className="shrink-0" />}
-          <span className="text-[23px] font-black leading-none tracking-tight">
-            {a?.variacion != null ? `${a.variacion > 0 ? '+' : ''}${formatDecimal(a.variacion, 1)}%` : '—'}
-          </span>
-        </div>
-        <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide ${t.chip}`}>{t.texto}</span>
+      <div className="flex flex-1 flex-col items-center justify-center gap-1 bg-[#f4f8fd] px-1.5 py-2">
+        <p className="text-[9.5px] font-bold uppercase tracking-wide text-[#0f5f8f]">Impacto</p>
+        <span className="text-[26px] font-black leading-none tracking-tight text-[#102746]">{impacto != null ? `${formatDecimal(impacto, 1)}%` : '—'}</span>
         <p className="text-[10px] leading-tight text-slate-500">
-          {a == null ? 'Sin información' : s === 'ne' ? (a.causa ?? 'Sin información') : <>Antes <b className="text-[#102746]">{formatNumero(a.antes)}</b> → Después <b className={t.num}>{formatNumero(a.despues)}</b></>}
+          {a == null ? 'Sin información' : impacto != null ? <><b className="text-[#102746]">{formatNumero(a.aporte)}</b> de {formatNumero(a.total)} casos</> : 'sin aporte registrado'}
         </p>
+        <span className={`mt-0.5 flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase leading-tight ${t.chip}`}>
+          {s !== 'ne' && <t.Icono size={12} fill="currentColor" />}{t.texto}
+        </span>
+        {a && (
+          <p className={`text-[9.5px] leading-tight ${t.txt}`} title={`Mismo periodo: ${a.anio - 1} = ${a.anterior} casos · ${a.anio} = ${a.total} casos`}>
+            {v != null ? `${v > 0 ? '+' : ''}${formatDecimal(v, 1)}% vs ${a.anio - 1}` : `sin casos en ${a.anio - 1}`}
+          </p>
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * Columna IMPACTO EN REDUCCIÓN (MACRI): variación % del delito en la MEPOY y
- * en la zona de injerencia (antes vs. después de la desarticulación) y la
- * conclusión. Describe el comportamiento observado; no atribuye causalidad.
+ * Columna IMPACTO EN REDUCCIÓN (MACRI): cuánto pesan los casos aportados por la
+ * estructura sobre el total del delito (MEPOY y zona de injerencia) y si el
+ * delito muestra reducción. Describe lo observado; no atribuye causalidad.
  */
-export function ImpactoMacri({ mepoy, zona, zonaTexto, periodo, motivo }: {
-  mepoy: AmbitoImpacto | null; zona: AmbitoImpacto | null; zonaTexto: string; periodo: string | null; motivo: string | null;
+export function ImpactoMacri({ mepoy, zona, zonaTexto, nota }: {
+  mepoy: AmbitoImpacto | null; zona: AmbitoImpacto | null; zonaTexto: string; nota: string | null;
 }) {
-  const c: Conclusion = motivo ? 'NO EVALUABLE' : concluir(mepoy, zona);
-  const franja = c === 'SÍ SE EVIDENCIA REDUCCIÓN EN AMBOS ÁMBITOS' ? 'from-emerald-600 to-emerald-500 text-white'
-    : c === 'NO SE EVIDENCIA REDUCCIÓN' ? 'from-rose-600 to-rose-500 text-white'
-      : c === 'NO EVALUABLE' ? 'from-slate-400 to-slate-400 text-white'
-        : 'from-[#0f5f8f] to-[#159a9c] text-white';
+  const c = concluir(mepoy, zona);
+  const franja = c === 'SÍ SE EVIDENCIA REDUCCIÓN EN AMBOS ÁMBITOS' ? 'from-emerald-600 to-emerald-500'
+    : c === 'NO SE EVIDENCIA REDUCCIÓN' ? 'from-rose-600 to-rose-500'
+      : c === 'NO EVALUABLE' ? 'from-slate-400 to-slate-400'
+        : 'from-[#0f5f8f] to-[#159a9c]';
   return (
     <div className="w-[300px] text-center" data-efectividad={c}>
       <div className="grid grid-cols-2 gap-1.5">
-        <Tarjeta titulo="MEPOY general" subtitulo="Toda la jurisdicción" icono={<Target size={12} />} a={motivo ? null : mepoy} />
-        <Tarjeta titulo="Zona injerencia" subtitulo={zonaTexto} icono={<MapPin size={12} />} a={motivo ? null : zona} />
+        <Tarjeta titulo="MEPOY general" subtitulo="Toda la jurisdicción" icono={<Target size={12} />} a={mepoy} />
+        <Tarjeta titulo="Zona injerencia" subtitulo={zonaTexto} icono={<MapPin size={12} />} a={zona} />
       </div>
-      <div className={`mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r px-2 py-1.5 shadow-sm ${franja}`} title="Comportamiento observado del delito; no demuestra por sí solo que la desarticulación sea la causa.">
+      <div className={`mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r px-2 py-1.5 text-white shadow-sm ${franja}`} title="Comportamiento observado del delito; no demuestra por sí solo que la desarticulación sea la causa.">
         <ShieldCheck size={15} className="shrink-0 opacity-90" />
         <p className="text-[11px] font-extrabold leading-tight tracking-wide">{c}</p>
       </div>
-      <p className="mt-0.5 text-[9.5px] leading-tight text-slate-500">{motivo ? motivo : periodo}</p>
+      {nota && <p className="mt-0.5 text-[9.5px] leading-tight text-slate-500">{nota}</p>}
     </div>
   );
 }
