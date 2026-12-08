@@ -1034,15 +1034,23 @@ export async function generarPiezaPopayanSeguridad(
   delitos: string | readonly string[] | null, ini: string | null | undefined, fin: string | null | undefined,
   flechas: import('../utils/barriosAfectados').FlechaBarrio[], aspecto: number,
 ): Promise<string | undefined> {
-  const urbano = await construirEstacionDesdeCai('AMBAS');
-  const municipio = await construirEstacionesRuralesDesdeJurisdiccion(['E-Popayan', 'Popayan']);
-  const base = municipio?.features?.length ? municipio.features : urbano?.features ?? [];
+  // Solo el casco urbano: Estación Norte y Estación Sur juntas (sus CAI), sin el resto del municipio.
+  const norte = await construirEstacionDesdeCai('NORTE');
+  const sur = await construirEstacionDesdeCai('SUR');
+  const base = [...(norte?.features ?? []), ...(sur?.features ?? [])];
   if (!base.length) return undefined;
   const puntos = await obtenerPuntosFiltrados(delitos, ['E-Norte', 'E-Sur'], undefined, ini, fin);
-  const rellenos = municipio?.features?.length && urbano ? urbano.features.flatMap((f: any) => anillosDe(f)).map((a) => ({ anillos: [a], color: '#3f8f80', opacidad: 0.85 })) : [];
+  // Como la hoja institucional: Norte en gris y Sur en verde azulado.
+  const rellenos = [
+    ...(norte?.features ?? []).flatMap((f: any) => anillosDe(f)).map((a) => ({ anillos: [a], color: '#b9bcb6', opacidad: 0.9 })),
+    ...(sur?.features ?? []).flatMap((f: any) => anillosDe(f)).map((a) => ({ anillos: [a], color: '#3f8f80', opacidad: 0.85 })),
+  ];
+  const ancho = 1600;
   return generarDataUrlPoligonoAislado({
     feature: { type: 'FeatureCollection', features: base }, puntos, colores: CALOR_MAPA_SEGURIDAD, etiquetas: [],
-    mostrarCalles: false, fondoCompleto: false, colorFondoPoligono: municipio?.features?.length ? GRIS_MUNICIPIO : '#3f8f80', colorBorde: BORDE_MUNICIPIO,
-    opacidadPoligono: 0, opacidadCalor: 0.92, margen: 0.02, aspectoObjetivo: aspecto, anchoLienzo: 1600, rellenos, flechas,
+    mostrarCalles: false, fondoCompleto: false, colorFondoPoligono: '#b9bcb6', colorBorde: BORDE_MUNICIPIO,
+    opacidadPoligono: 0, opacidadCalor: 0.9, margen: 0.03, aspectoObjetivo: aspecto, anchoLienzo: ancho, rellenos, flechas,
+    // La pieza se ve a ~250 px de ancho: rótulos grandes en el lienzo para que se lean.
+    escalaFlechas: 3.6,
   });
 }

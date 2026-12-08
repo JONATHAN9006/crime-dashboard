@@ -85,6 +85,8 @@ export interface OpcionesPoligonoAislado {
   // Barrios más afectados a señalar con flecha + rótulo (ver
   // utils/barriosAfectados.ts). Los que caigan fuera del recorte se omiten.
   flechas?: FlechaBarrio[];
+  /** Escala fija de las flechas y rótulos (1 = tamaño normal en un lienzo de 1200 px). */
+  escalaFlechas?: number;
   // Rellenos de color de las capas visibles, tal como se ven en pantalla
   // (colores de CAI configurados, intensidad por casos). Se pintan bajo el
   // mapa de calor y dentro del recorte, con la misma opacidad de pantalla.
@@ -641,7 +643,7 @@ export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAis
   //    con la MISMA proyección (lonAX/latAY) que el calor y los polígonos.
   if (flechas.length > 0) {
     // Encuadre de pantalla: 11.5 px en pantalla × (px del lienzo / px de pantalla).
-    const escalaFija = vistaFija && escalaPantalla ? ((lonAX(1) - lonAX(0)) / escalaPantalla.pxPorGradoLon) * (11.5 / 15) : undefined;
+    const escalaFija = opciones.escalaFlechas ?? (vistaFija && escalaPantalla ? ((lonAX(1) - lonAX(0)) / escalaPantalla.pxPorGradoLon) * (11.5 / 15) : undefined);
     dibujarFlechasBarrios(ctx, flechas, (lat, lon) => ({ x: lonAX(lon), y: latAY(lat) }), canvas.width, canvas.height, escalaFija);
   }
 
