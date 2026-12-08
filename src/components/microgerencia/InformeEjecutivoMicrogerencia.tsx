@@ -245,7 +245,7 @@ function CajaDif({ valor }: { valor: number | null }) {
 /** Título de todas las láminas de la microgerencia (reemplaza «MICROGERENCIA | …»). */
 export const TITULO_INFORME_DELICTIVO = { blanco: 'INFORME ESTADÍSTICO', lima: 'DEL SERVICIO DE POLICÍA' };
 
-export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, comparacion, delito, tituloCompleto }: { titulo: string; periodo: string; corte: string; cobertura: string; fuente: string; comparacion?: string; delito?: string; tituloCompleto?: { blanco: string; lima: string } }) {
+export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, comparacion, delito, tituloCompleto }: { titulo: string; periodo: string; corte: string; cobertura: string; fuente: string; comparacion?: string; delito?: string; tituloCompleto?: { blanco: string; lima: string; colorLima?: string } }) {
   const navidad = esNavidadActiva();
   return (
     <div className="absolute left-0 top-0 h-[108px] w-full overflow-hidden" style={{ background: navidad ? 'linear-gradient(90deg, #1B234D 0%, #18204A 45%, #141A3C 100%)' : `linear-gradient(90deg, ${C.verdeOscuro} 0%, #0d4733 45%, #0b3d2c 100%)` }}>
@@ -271,8 +271,8 @@ export function EncabezadoLamina({ titulo, periodo, corte, cobertura, fuente, co
         </div>
       </div>
       {/* Mismo título en TODAS las láminas (delictiva, operativa, por delito y Día a Día). */}
-      <h2 className="absolute whitespace-nowrap font-extrabold leading-none tracking-[0.3px] text-white" style={{ left: 680, top: 15, fontSize: 34 }} data-titulo-lamina data-tipo-lamina={titulo}>
-        {(tituloCompleto ?? TITULO_INFORME_DELICTIVO).blanco} {(tituloCompleto ?? TITULO_INFORME_DELICTIVO).lima}
+      <h2 className="absolute whitespace-nowrap font-extrabold leading-none tracking-[0.3px] text-white" style={{ left: 680, top: 15, fontSize: Math.min(34, Math.floor(820 / (0.56 * ((tituloCompleto ?? TITULO_INFORME_DELICTIVO).blanco.length + (tituloCompleto ?? TITULO_INFORME_DELICTIVO).lima.length + 1)))) }} data-titulo-lamina data-tipo-lamina={titulo}>
+        {(tituloCompleto ?? TITULO_INFORME_DELICTIVO).blanco} <span style={tituloCompleto?.colorLima ? { color: tituloCompleto.colorLima } : undefined}>{(tituloCompleto ?? TITULO_INFORME_DELICTIVO).lima}</span>
       </h2>
       <div className="absolute flex items-center whitespace-nowrap text-white" style={{ left: delito ? 136 : comparacion ? 150 : 310, top: comparacion ? 80 : 79, gap: delito ? 14 : comparacion ? 22 : 28, fontSize: delito ? 14 : comparacion ? 15.5 : 17 }}>
         {delito && <span className="flex items-center gap-1.5"><Target size={19} /> Delito analizado: <strong className="uppercase" style={{ color: '#d4f53c', fontSize: 16 }}>{delito}</strong></span>}

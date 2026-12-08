@@ -332,12 +332,18 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
   const secciones = useMemo<SeccionTerritorial[]>(() => {
     const out: SeccionTerritorial[] = [];
     const hayDelitos = e.delitosAnalisis.length > 0;
-    const laminasDelito = hayDelitos && (e.fuentes.includes('delictividad') || !e.fuentes.includes('diaadia'));
+    // Con Mapa de Seguridad + delitos (sin Delictiva), los delitos generan su lámina de mapa, no la microgerencia por delito.
+    const mapaPorDelito = hayDelitos && e.fuentes.includes('mapaseguridad');
+    const laminasDelito = hayDelitos && (e.fuentes.includes('delictividad') || (!e.fuentes.includes('diaadia') && !mapaPorDelito));
     for (const h of hojas) {
       // Delictiva sin delito = microgerencia general (hojas 1 y 2).
       if (datos && e.fuentes.includes('delictividad') && !hayDelitos) out.push(...seccionesDelInforme(datos, [h.nodo], 'delictividad', e.vistaMatriz));
       // Producto N.º 2 «Mapa de Seguridad del Territorio» (sus 15 delitos fijos; no depende del delito elegido).
-      if (datos && e.fuentes.includes('mapaseguridad')) out.push(seccionMapaSeguridad(datos, h.nodo, e.analisisMapa));
+      // Con delitos marcados: una lámina «Mapa de Seguridad del Territorio – {delito}» por delito.
+      if (datos && e.fuentes.includes('mapaseguridad')) {
+        if (mapaPorDelito) for (const d of e.delitosAnalisis) out.push(seccionMapaSeguridad(datos, h.nodo, e.analisisMapa, d));
+        else out.push(seccionMapaSeguridad(datos, h.nodo, e.analisisMapa));
+      }
       // Día a Día: enseguida de Delictividad (una hoja por mes elegido).
       if (datos && e.fuentes.includes('diaadia') && diaADia) for (const m of diaADia.meses) out.push(seccionDiaADia(datos, h.nodo, m, diaADia.registros, diaADia.corte, diaADia.columna));
       if (datosOperatividad && e.fuentes.includes('operatividad')) {
@@ -431,7 +437,7 @@ function AsistenteContenido({ onCerrar }: { onCerrar: () => void }) {
         const url = URL.createObjectURL(await (await fetch(png)).blob());
         const a = document.createElement('a');
         a.href = url;
-        const sufijo = principales[i].fuente === 'mapaseguridad' ? '_Mapa_de_Seguridad_del_Territorio' : principales[i].fuente === 'operatividad' ? '_Operatividad' : principales[i].fuente === 'variables' ? '_2_Matriz_de_calor_y_variables' : principales[i].fuente === 'diaadia' ? '_Dia_a_dia' : principales[i].fuente === 'delictividad' ? '_1_Consolidado_delictivo' : principales[i].fuente === 'delito' ? `_${(principales[i].delito ?? '').replace(/[^\wÁÉÍÓÚÑáéíóúñ]+/g, '_')}` : '';
+        const sufijo = principales[i].fuente === 'mapaseguridad' ? `_Mapa_de_Seguridad_del_Territorio${principales[i].delito ? `_${principales[i].delito!.replace(/[^\wÁÉÍÓÚÑáéíóúñ]+/g, '_')}` : ''}` : principales[i].fuente === 'operatividad' ? '_Operatividad' : principales[i].fuente === 'variables' ? '_2_Matriz_de_calor_y_variables' : principales[i].fuente === 'diaadia' ? '_Dia_a_dia' : principales[i].fuente === 'delictividad' ? '_1_Consolidado_delictivo' : principales[i].fuente === 'delito' ? `_${(principales[i].delito ?? '').replace(/[^\wÁÉÍÓÚÑáéíóúñ]+/g, '_')}` : '';
         a.download = `${nombreBase}${sufijo}.png`;
         document.body.appendChild(a);
         a.click();
@@ -795,7 +801,7 @@ function PasoResumen({ e, despachar, irA, datos, secciones, generando, mensaje }
         {secciones.map((s, i) => (
           <li key={`${s.fuente}-${s.unidad}-${i}`} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-[12.5px] ${s.sinInformacion ? 'border-dashed border-slate-300 bg-slate-50 text-slate-500' : 'border-slate-200 bg-white'}`}>
             <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-[#e3f2ef] px-1.5 text-[11px] font-bold text-[#0f5f57]">{i + 1}</span>
-            <span className="min-w-0 flex-1 font-bold text-[#10233f]">{s.unidad}<span className="ml-2 font-normal text-slate-500">{s.fuente === 'mapaseguridad' ? 'Mapa de Seguridad del Territorio (Producto N.º 2)' : s.fuente === 'operatividad' ? 'Microgerencia operativa' : s.fuente === 'delito' ? `Delito: ${s.delito}` : s.fuente === 'variables' ? `Delictiva · hoja 2: matriz de calor y variables (${s.vistaMatriz === 'franja' ? 'por franja' : 'por hora'})` : s.fuente === 'diaadia' ? `Día a Día · ${s.diaADia ? `${MESES_LARGOS[s.diaADia.mes - 1]} ${s.diaADia.anio}` : ''}` : 'Delictiva · hoja 1: consolidado'}</span></span>
+            <span className="min-w-0 flex-1 font-bold text-[#10233f]">{s.unidad}<span className="ml-2 font-normal text-slate-500">{s.fuente === 'mapaseguridad' ? (s.delito ? `Mapa de Seguridad del Territorio – ${s.delito}` : 'Mapa de Seguridad del Territorio (Producto N.º 2)') : s.fuente === 'operatividad' ? 'Microgerencia operativa' : s.fuente === 'delito' ? `Delito: ${s.delito}` : s.fuente === 'variables' ? `Delictiva · hoja 2: matriz de calor y variables (${s.vistaMatriz === 'franja' ? 'por franja' : 'por hora'})` : s.fuente === 'diaadia' ? `Día a Día · ${s.diaADia ? `${MESES_LARGOS[s.diaADia.mes - 1]} ${s.diaADia.anio}` : ''}` : 'Delictiva · hoja 1: consolidado'}</span></span>
             {s.sinInformacion ? <span>Sin registros: no se genera</span> : (
               <>
                 <span className="text-slate-500">{s.datos.anioAnterior}: <strong className="text-[#10233f]">{formatNumero(s.nodo.fecha2025)}</strong></span>

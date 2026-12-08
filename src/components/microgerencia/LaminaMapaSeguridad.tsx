@@ -57,6 +57,9 @@ TODOS.forEach((d, i) => d.claves.forEach((k) => INDICE.set(norm(k), i)));
 /** Índice del delito del producto (o −1 si el registro no es de los 15). */
 export const indiceDelitoMapa = (delito: string | null | undefined) => (delito ? INDICE.get(norm(delito)) ?? -1 : -1);
 /** Nombres reales (como vienen en la matriz) de los 15 delitos presentes en los datos. */
+/** ¿El registro entra en la lámina? Con `solo`, únicamente ese delito; si no, los 15 delitos del mapa. */
+export const enLamina = (delito: string, solo?: string | null) => (solo ? delito === solo : indiceDelitoMapa(delito) >= 0);
+
 export function delitosMapaEnDatos(datos: DatosMicrogerencia): string[] {
   const vistos = new Set<string>();
   const reg = datos.registros;
@@ -193,9 +196,9 @@ interface Rotulo { nombre: string; px: number; py: number; lx: number; ly: numbe
 /** Dónde está Popayán en la base institucional (px de 690): ahí va la pieza vectorial. */
 const CAJA_POPAYAN = { x: 62, y: 42, w: 458, h: 400 };
 
-function MapaSeguridadGeneral({ datos, delitos }: { datos: DatosMicrogerencia; delitos: string[] }) {
+export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMicrogerencia; delitos: string[]; solo?: string | null }) {
   // Top 5 de Popayán: el MISMO ranking del recuadro «Top 5 barrios por municipio».
-  const top5 = useMemo(() => rankingBarrios(datos, esPopayan, 5), [datos]);
+  const top5 = useMemo(() => rankingBarrios(datos, esPopayan, 5, solo), [datos, solo]);
   const [pieza, setPieza] = useState<{ img?: string; listo: boolean }>({ listo: false });
   // Rótulos donde el usuario los dejó en «Mapa / Georreferenciación» (si los movió).
   const guardadas = leerPosicionesRotuloGuardadas();
@@ -218,7 +221,7 @@ function MapaSeguridadGeneral({ datos, delitos }: { datos: DatosMicrogerencia; d
     const reg = datos.registros;
     const todos = (reg?.completo ?? []).concat(reg?.anterior ?? [], reg?.actual ?? []) as unknown as Rec[];
     const proy = proyeccion(todos);
-    const top = rankingBarrios(datos, esPopayan, 12).filter((b) => b.lat != null && b.lon != null);
+    const top = rankingBarrios(datos, esPopayan, 12, solo).filter((b) => b.lat != null && b.lon != null);
     const manchas: Mancha[] = top.map((f, i) => {
       const nombre = nombreCorto(f.nombre);
       const k = normB(f.nombre);
@@ -294,12 +297,12 @@ export interface FilaUnidadMapa { nombre: string; detalle?: string; completo: nu
 export interface TotalUnidadMapa { completo: number; anterior: number; actual: number }
 
 /** Casos de los 15 delitos de una unidad en {P} y {A} a la fecha (misma regla de la lámina). */
-function contarUnidad(reg: NonNullable<DatosMicrogerencia['registros']>, n: NodoMicrogerencia): TotalUnidadMapa {
+function contarUnidad(reg: NonNullable<DatosMicrogerencia['registros']>, n: NodoMicrogerencia, solo?: string | null): TotalUnidadMapa {
   const pred = predicadoDeNodo(n);
   let completo = 0, anterior = 0, actual = 0;
-  for (const r of reg.completo) if (indiceDelitoMapa(r.delito) >= 0 && pred(r)) completo++;
-  for (const r of reg.anterior) if (indiceDelitoMapa(r.delito) >= 0 && pred(r)) anterior++;
-  for (const r of reg.actual) if (indiceDelitoMapa(r.delito) >= 0 && pred(r)) actual++;
+  for (const r of reg.completo) if (enLamina(r.delito, solo) && pred(r)) completo++;
+  for (const r of reg.anterior) if (enLamina(r.delito, solo) && pred(r)) anterior++;
+  for (const r of reg.actual) if (enLamina(r.delito, solo) && pred(r)) actual++;
   return { completo, anterior, actual };
 }
 const sumar = (fs: TotalUnidadMapa[]): TotalUnidadMapa => ({ completo: fs.reduce((t, f) => t + f.completo, 0), anterior: fs.reduce((t, f) => t + f.anterior, 0), actual: fs.reduce((t, f) => t + f.actual, 0) });
@@ -310,10 +313,10 @@ const sumar = (fs: TotalUnidadMapa[]): TotalUnidadMapa => ({ completo: fs.reduce
  *  · Estación → sus CAI (o sus zonas de atención si no tiene CAI).
  *  · CAI      → sus zonas de atención.
  */
-export function tablasUnidadesMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, esGeneral: boolean): { titulo: string; filas: FilaUnidadMapa[]; totalEtiqueta: string; total?: TotalUnidadMapa }[] {
+export function tablasUnidadesMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, esGeneral: boolean, solo?: string | null): { titulo: string; filas: FilaUnidadMapa[]; totalEtiqueta: string; total?: TotalUnidadMapa }[] {
   const reg = datos.registros;
   if (!reg) return [];
-  const fila = (n: NodoMicrogerencia, detalle?: string): FilaUnidadMapa => ({ nombre: nombreCorto(n.nombre), detalle, ...contarUnidad(reg, n) });
+  const fila = (n: NodoMicrogerencia, detalle?: string): FilaUnidadMapa => ({ nombre: nombreCorto(n.nombre), detalle, ...contarUnidad(reg, n, solo) });
   if (esGeneral) {
     const estaciones = subunidades(nodo, true).filas.filter((e) => e.tipo === 'estacion' || e.estacion);
     const cais = estaciones.flatMap((e) => e.hijos.filter((h) => h.tipo === 'cai' && perteneceAUnidad(h, e)).map((h) => fila(h, nombreCorto(e.nombre))));
@@ -329,7 +332,7 @@ export function tablasUnidadesMapa(datos: DatosMicrogerencia, nodo: NodoMicroger
   if (!sub.filas.length) return [];
   const porCai = sub.filas.some((h) => h.tipo === 'cai');
   const filas = (porCai ? sub.filas.filter((h) => h.tipo === 'cai') : sub.filas).map((h) => fila(h));
-  return [{ titulo: porCai ? 'COMPORTAMIENTO DELICTIVO POR CAI' : 'COMPORTAMIENTO DELICTIVO POR ZONA DE ATENCIÓN', filas, totalEtiqueta: `Total ${nombreCorto(nodo.nombre)}`, total: contarUnidad(reg, nodo) }];
+  return [{ titulo: porCai ? 'COMPORTAMIENTO DELICTIVO POR CAI' : 'COMPORTAMIENTO DELICTIVO POR ZONA DE ATENCIÓN', filas, totalEtiqueta: `Total ${nombreCorto(nodo.nombre)}`, total: contarUnidad(reg, nodo, solo) }];
 }
 
 /**
@@ -337,12 +340,12 @@ export function tablasUnidadesMapa(datos: DatosMicrogerencia, nodo: NodoMicroger
  * los recuadros «Top barrios», así siempre muestran lo mismo. Agrupa el nombre
  * sin tildes ni mayúsculas y ubica cada barrio en la mediana de sus coordenadas.
  */
-export function rankingBarrios(datos: DatosMicrogerencia, pred: (r: CrimeRecord) => boolean, n: number): { nombre: string; casos: number; lat: number | null; lon: number | null }[] {
+export function rankingBarrios(datos: DatosMicrogerencia, pred: (r: CrimeRecord) => boolean, n: number, solo?: string | null): { nombre: string; casos: number; lat: number | null; lon: number | null }[] {
   const reg = datos.registros;
   if (!reg) return [];
   const g = new Map<string, { nombre: string; casos: number; la: number[]; lo: number[] }>();
   for (const r of reg.actual as CrimeRecord[]) {
-    if (indiceDelitoMapa(r.delito) < 0 || !pred(r) || !esValorValido(r.barrioHecho)) continue;
+    if (!enLamina(r.delito, solo) || !pred(r) || !esValorValido(r.barrioHecho)) continue;
     const nombre = String(r.barrioHecho).trim();
     const k = normB(nombre);
     if (!k) continue;
@@ -360,13 +363,13 @@ const ESTACIONES_POPAYAN = ['E-Norte', 'E-Sur'];
 const esPopayan = (r: CrimeRecord) => ESTACIONES_POPAYAN.includes(r.estacion);
 
 /** Top 10 de zonas de atención (15 delitos, {A} a la fecha) de una unidad. */
-export function topZonasMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerencia): { nombre: string; casos: number }[] {
+export function topZonasMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, solo?: string | null): { nombre: string; casos: number }[] {
   const reg = datos.registros;
   if (!reg) return [];
   const pred = predicadoDeNodo(nodo);
   const m = new Map<string, number>();
   for (const r of reg.actual as CrimeRecord[]) {
-    if (indiceDelitoMapa(r.delito) < 0 || !pred(r) || !esValorValido(r.cuadrante)) continue;
+    if (!enLamina(r.delito, solo) || !pred(r) || !esValorValido(r.cuadrante)) continue;
     const z = String(r.cuadrante).trim();
     if (/NO REPORTAD|PENDIENTE/i.test(z)) continue;
     m.set(z, (m.get(z) ?? 0) + 1);
@@ -393,14 +396,14 @@ export function topBarriosMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerenci
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 /** Matriz 7 × 24 (lunes→domingo × 00→23) de los 15 delitos en {A} a la fecha. */
-export function matrizDiaHora(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, esGeneral: boolean): { celdas: number[][]; sinHora: number } {
+export function matrizDiaHora(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, esGeneral: boolean, solo?: string | null): { celdas: number[][]; sinHora: number } {
   const celdas = DIAS_SEMANA.map(() => Array<number>(24).fill(0));
   let sinHora = 0;
   const reg = datos.registros;
   if (!reg) return { celdas, sinHora };
   const pred = esGeneral ? () => true : predicadoDeNodo(nodo);
   for (const r of reg.actual as CrimeRecord[]) {
-    if (indiceDelitoMapa(r.delito) < 0 || !pred(r)) continue;
+    if (!enLamina(r.delito, solo) || !pred(r)) continue;
     const d = r.diaSemanaIndex ?? (r.fecha ? (r.fecha.getDay() + 6) % 7 : null);
     const h = r.hora;
     if (d == null || h == null || h < 0 || h > 23) { sinHora++; continue; }
@@ -493,7 +496,7 @@ function puntoAnillo(y: number, lado: 'izq' | 'der') {
 }
 
 /** Ícono de edificio (estación / CAI) para las tablas. */
-function IconoEdificio({ size = 15, color = MARINO }: { size?: number; color?: string }) {
+export function IconoEdificio({ size = 15, color = MARINO }: { size?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinejoin="round" aria-hidden>
       <path d="M3 9 12 4l9 5" /><path d="M5 10v9M9.5 10v9M14.5 10v9M19 10v9" /><path d="M3 20h18" />
@@ -504,21 +507,21 @@ function IconoEdificio({ size = 15, color = MARINO }: { size?: number; color?: s
 const textoPct = (a: number, b: number) => { if (a <= 0) return 'Sin base'; const v = ((b - a) / a) * 100; return `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatDecimal(Math.abs(v), 1)} %`; };
 
 /** Cuadro «Comportamiento delictivo por …» con el estilo de la hoja institucional. */
-function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, alto }: { titulo: string; filas: FilaUnidadMapa[]; totalEtiqueta: string; total: TotalUnidadMapa; P: number; A: number; top: number; alto: number }) {
+export function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, alto, left = X_TABLAS, ancho = ANCHO_TABLAS, compacto = false }: { titulo: string; filas: FilaUnidadMapa[]; totalEtiqueta: string; total: TotalUnidadMapa; P: number; A: number; top: number; alto: number; left?: number; ancho?: number; compacto?: boolean }) {
   const encab = 32, cab = 26, pie = 28;
   const altoFila = Math.max(14, Math.min(40, (alto - encab - cab - pie - 12) / Math.max(1, filas.length)));
   const fs = altoFila >= 30 ? 16 : altoFila >= 23 ? 14.5 : altoFila >= 18 ? 13 : 11.5;
   const dTot = total.actual - total.anterior;
-  const cols = 'grid-cols-[1fr_72px_66px_66px_70px_72px]';
+  const cols = compacto ? 'grid-cols-[1fr_50px_46px_46px_44px_60px]' : 'grid-cols-[1fr_72px_66px_66px_70px_72px]';
   return (
-    <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left: X_TABLAS, top, width: ANCHO_TABLAS, height: alto, border: `2px solid ${MARINO}`, boxShadow: '0 2px 8px rgba(15,30,60,0.15)' }} data-tabla-unidades={titulo}>
+    <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left, top, width: ancho, height: alto, border: `2px solid ${MARINO}`, boxShadow: '0 2px 8px rgba(15,30,60,0.15)' }} data-tabla-unidades={titulo}>
       <div className="flex items-center gap-2 px-3 text-white" style={{ height: encab, background: 'linear-gradient(90deg, #081A36, #102D54)' }}>
         <span className="grid h-[22px] w-[26px] place-items-center rounded-md bg-white"><IconoEdificio size={17} /></span>
-        <p className="whitespace-nowrap text-[16px] font-extrabold tracking-wide">{titulo}</p>
+        <p className={`whitespace-nowrap font-extrabold tracking-wide ${compacto ? 'text-[14px]' : 'text-[16px]'}`}>{titulo}</p>
       </div>
       <div className="px-2 pt-1">
         <div className={`grid ${cols} gap-[3px] text-center text-white`} style={{ height: cab }}>
-          {[titulo.includes('ESTACI') ? 'Estación' : titulo.includes('CAI') ? 'CAI' : 'Zona', `Total ${P}`, `${P}`, `${A}`, 'Variación Absoluta', 'Variación %'].map((h, i) => (
+          {[titulo.includes('ESTACI') ? 'Estación' : titulo.includes('CAI') ? 'CAI' : 'Zona', `Total ${P}`, `${P}`, `${A}`, compacto ? 'Dif.' : 'Variación Absoluta', compacto ? '%' : 'Variación %'].map((h, i) => (
             <div key={h} className={`flex items-center ${i === 0 ? 'justify-start gap-1.5 pl-2' : 'justify-center text-center'} rounded-t-[6px] text-[11.5px] font-bold leading-[1.05]`} style={{ background: '#081A36' }}>{i === 0 && <IconoEdificio size={13} color="#fff" />}{h}</div>
           ))}
         </div>
@@ -527,7 +530,7 @@ function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, alto }:
           return (
             <div key={`${f.nombre}-${i}`} className={`grid ${cols} items-center gap-[3px] border-b border-[#d7dfeb]`} style={{ height: altoFila, background: i % 2 ? '#f5f8fc' : '#fff' }} data-fila-unidad={f.nombre}>
               <p className="flex min-w-0 items-center gap-1.5 pl-1.5 font-bold" style={{ fontSize: fs, color: MARINO }}>
-                <IconoEdificio size={fs} /><span className="truncate">{f.nombre}</span>{f.detalle && <span className="shrink-0 font-semibold text-slate-400" style={{ fontSize: fs - 3.5 }}>{f.detalle}</span>}
+                <IconoEdificio size={fs} /><span className="truncate">{f.nombre}</span>{f.detalle && !compacto && <span className="shrink-0 font-semibold text-slate-400" style={{ fontSize: fs - 3.5 }}>{f.detalle}</span>}
               </p>
               <p className="text-center font-semibold tabular-nums text-slate-500" style={{ fontSize: fs }}>{formatNumero(f.completo)}</p>
               <p className="text-center font-semibold tabular-nums text-slate-700" style={{ fontSize: fs }}>{formatNumero(f.anterior)}</p>
@@ -538,7 +541,7 @@ function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, alto }:
           );
         })}
         <div className={`mt-1 grid ${cols} items-center gap-[3px] overflow-hidden rounded-[8px] text-white`} style={{ height: pie, background: 'linear-gradient(90deg, #081A36, #102D54)' }}>
-          <p className="truncate pl-3 text-[15px] font-extrabold">{totalEtiqueta}</p>
+          <p className={`truncate pl-3 font-extrabold ${compacto ? 'text-[13px]' : 'text-[15px]'}`}>{compacto ? 'TOTAL' : totalEtiqueta}</p>
           <p className="grid h-full place-items-center bg-[#2f6b4f] text-[15px] font-extrabold tabular-nums">{formatNumero(total.completo)}</p>
           <p className="grid h-full place-items-center bg-[#2f6b4f] text-[15px] font-extrabold tabular-nums">{formatNumero(total.anterior)}</p>
           <p className="grid h-full place-items-center bg-[#2f6b4f] text-[15px] font-extrabold tabular-nums">{formatNumero(total.actual)}</p>
@@ -559,7 +562,7 @@ function colorCelda(v: number, max: number): string {
   return `rgb(${Math.round(255 - (255 - 239) * k)},${Math.round(235 - (235 - 83) * k)},${Math.round(156 - (156 - 80) * k)})`;
 }
 
-function MatrizCalor({ celdas, A }: { celdas: number[][]; A: number }) {
+export function MatrizCalor({ celdas, A, caja }: { celdas: number[][]; A: number; caja?: { left: number; top: number; width: number; height: number } }) {
   const totDia = celdas.map((f) => f.reduce((t, v) => t + v, 0));
   const totHora = Array.from({ length: 24 }, (_, h) => celdas.reduce((t, f) => t + f[h], 0));
   const total = totDia.reduce((t, v) => t + v, 0);
@@ -568,7 +571,7 @@ function MatrizCalor({ celdas, A }: { celdas: number[][]; A: number }) {
   const cols = 'grid-cols-[60px_repeat(24,minmax(0,1fr))_46px]';
   const celda = 'flex items-center justify-center rounded-[2px] tabular-nums';
   return (
-    <div className="absolute rounded-[14px] bg-white px-1.5 pt-1.5" style={{ left: 8, top: Y_ABAJO, width: 712, height: 882 - Y_ABAJO - 8, border: `2px solid ${MARINO}` }} data-matriz-calor>
+    <div className="absolute rounded-[14px] bg-white px-1.5 pt-1.5" style={{ ...(caja ?? { left: 8, top: Y_ABAJO, width: 712, height: 882 - Y_ABAJO - 8 }), border: `2px solid ${MARINO}` }} data-matriz-calor>
       <p className="text-center text-[15px] font-extrabold leading-none" style={{ color: MARINO }}>Matriz de calor por día y hora</p>
       <p className="mb-1 mt-[2px] text-center text-[9.5px] leading-none text-slate-500">Cada celda: casos de un día de la semana (filas) en una hora (columnas) · Vigencia {A}</p>
       <div className={`grid ${cols} gap-[1.5px] text-[9.5px]`} style={{ letterSpacing: '-0.2px' }}>
@@ -814,3 +817,10 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
     );
   },
 );
+
+/** Nombre completo del delito en mayúsculas (p. ej. «H. Personas» → «HURTO A PERSONAS»). */
+export function nombreDelitoLargo(delito: string): string {
+  const d = TODOS.find((x) => x.claves.includes(delito));
+  if (d) return (NOMBRE_TARJETA[d.nombre] ?? [d.nombre]).join(' ').replace(/^HOMICIDIOS$/, 'HOMICIDIO').toUpperCase();
+  return delito.replace(/^H\. /, 'HURTO A ').replace(/^V\. /, 'VIOLENCIA ').replace(/^L\. /, 'LESIONES ').toUpperCase();
+}

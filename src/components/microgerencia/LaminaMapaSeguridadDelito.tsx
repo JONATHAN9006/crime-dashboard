@@ -1,0 +1,329 @@
+import { forwardRef, useMemo } from 'react';
+import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
+import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
+import { esValorValido } from '../../data/microgerenciaDelito';
+import { formatDecimal, formatNumero } from '../../utils/aggregations';
+import type { CrimeRecord } from '../../types/crime';
+import { ALTO, ANCHO, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, etiquetaUnidad, nombreCorto } from './InformeEjecutivoMicrogerencia';
+import {
+  IconoEdificio, MapaSeguridadGeneral, MatrizCalor, TablaUnidades, matrizDiaHora, nombreDelitoLargo, rankingBarrios, tablasUnidadesMapa, topZonasMapa,
+} from './LaminaMapaSeguridad';
+
+// ───────────────────────────────────────────────────────────────────────
+// MAPA DE SEGURIDAD DEL TERRITORIO — VISTA POR DELITO.
+// Misma regla de periodos que la lámina de los 15 delitos:
+//   Total {P}  = {P} completo (consolidado anual)
+//   {P} / {A}  = 1 ene → fecha de corte equivalente
+//   Diferencia = {A} − {P} · % = diferencia / {P} (sin base → N/A)
+//   Proyección = casos por día × 365 (misma fórmula de la lámina general)
+// Todo (KPI, mapa, tablas, rankings, matriz, tendencia y análisis) usa SOLO
+// el delito elegido, la cobertura de la lámina y los filtros del informe.
+// ───────────────────────────────────────────────────────────────────────
+
+const MARINO = '#1f3864';
+const ROJO = '#e11d1d';
+const VERDE = '#2e8b57';
+const LIMA = '#9bd33c';
+
+type Item = { nombre: string; casos: number };
+const capital = (t: string) => nombreCorto(t).toLowerCase().replace(/(^|[\s(/-])([a-záéíóúñ])/g, (_, a, b) => a + b.toUpperCase());
+
+function ranking(recs: CrimeRecord[], campo: (r: CrimeRecord) => string | null | undefined, n = 5): { items: Item[]; total: number } {
+  const m = new Map<string, number>();
+  let total = 0;
+  for (const r of recs) {
+    const v = campo(r);
+    if (!esValorValido(v) || /^sin |no reportad|pendiente|^n\/?a$/i.test(String(v).trim())) continue;
+    const k = String(v).trim();
+    m.set(k, (m.get(k) ?? 0) + 1);
+    total++;
+  }
+  return { items: [...m].map(([nombre, casos]) => ({ nombre, casos })).sort((a, b) => b.casos - a.casos || a.nombre.localeCompare(b.nombre, 'es')).slice(0, n), total };
+}
+
+/** Tarjeta de ranking (Top 5) con barra, casos y aporte sobre el total del delito. */
+function TarjetaRanking({ titulo, subtitulo, encabezado, datos, totalDelito, icono }: { titulo: string; subtitulo: string; encabezado: string; datos: { items: Item[]; total: number }; totalDelito: number; icono: React.ReactNode }) {
+  const max = Math.max(1, ...datos.items.map((i) => i.casos));
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-[12px] border border-[#c9d6e8] bg-white px-2.5 py-2" data-ranking={titulo}>
+      <div className="flex items-start gap-2">
+        <span className="mt-[1px] shrink-0" style={{ color: MARINO }}>{icono}</span>
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-[13.5px] font-extrabold" style={{ color: '#0b2556' }}>{titulo}</p>
+          <p className="text-[10px] text-slate-500">{subtitulo}</p>
+        </div>
+      </div>
+      {datos.items.length === 0 ? (
+        <p className="m-auto text-center text-[11.5px] text-slate-400">Sin información registrada<br />para este delito</p>
+      ) : (
+        <>
+          <div className="mt-1.5 grid grid-cols-[1fr_36px_36px_42px] items-center gap-x-1.5 border-b border-slate-200 pb-[2px] text-[9.5px] font-bold uppercase text-slate-500">
+            <span>{encabezado}</span><span /><span className="text-right">Casos</span><span className="text-right">Aporte</span>
+          </div>
+          <div className="flex flex-1 flex-col justify-around">
+            {datos.items.map((it, i) => (
+              <div key={it.nombre} className="grid grid-cols-[1fr_36px_36px_42px] items-center gap-x-1.5 text-[11.5px]">
+                <span className="truncate font-semibold text-slate-700" title={it.nombre}>{capital(it.nombre)}</span>
+                <span className="h-[7px] overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full" style={{ width: `${(it.casos / max) * 100}%`, background: i === 0 ? '#0b2556' : i < 2 ? '#1f4a8f' : LIMA }} /></span>
+                <span className="text-right font-extrabold tabular-nums" style={{ color: '#0b2556' }}>{formatNumero(it.casos)}</span>
+                <span className="text-right tabular-nums text-slate-600">{totalDelito > 0 ? `${formatDecimal((it.casos / totalDelito) * 100, 1)}%` : '—'}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Donut urbano / rural del delito ({A}). */
+function TarjetaZonas({ urbano, rural, A }: { urbano: number; rural: number; A: number }) {
+  const total = urbano + rural;
+  const r = 38, c = 2 * Math.PI * r;
+  const fr = total > 0 ? urbano / total : 0;
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-[12px] border border-[#c9d6e8] bg-white px-2.5 py-2" data-zonas>
+      <div className="flex items-start gap-2">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={MARINO} strokeWidth={2} aria-hidden><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg>
+        <div className="leading-tight">
+          <p className="text-[13.5px] font-extrabold" style={{ color: '#0b2556' }}>Zonas con mayor concentración</p>
+          <p className="text-[10px] text-slate-500">Urbano / rural, vigencia {A}</p>
+        </div>
+      </div>
+      {total === 0 ? <p className="m-auto text-[11.5px] text-slate-400">Sin información registrada</p> : (
+        <div className="flex flex-1 items-center justify-around">
+          <svg width="90" height="90" viewBox="0 0 104 104" className="shrink-0" aria-hidden>
+            <circle cx="52" cy="52" r={r} fill="none" stroke={LIMA} strokeWidth="14" />
+            <circle cx="52" cy="52" r={r} fill="none" stroke="#0b2556" strokeWidth="14" strokeDasharray={`${fr * c} ${c}`} transform="rotate(-90 52 52)" />
+            <text x="52" y="52" textAnchor="middle" fontSize="17" fontWeight="800" fill="#0b2556">{formatNumero(total)}</text>
+            <text x="52" y="66" textAnchor="middle" fontSize="9.5" fill="#64748b">casos</text>
+          </svg>
+          <div className="space-y-1.5 text-[11px]">
+            {[{ k: 'URBANO', v: urbano, col: '#0b2556' }, { k: 'RURAL', v: rural, col: LIMA }].map((x) => (
+              <div key={x.k} className="flex items-center gap-1.5">
+                <span className="h-[9px] w-[9px] rounded-full" style={{ background: x.col }} />
+                <span className="w-[46px] font-bold text-slate-700">{x.k}</span>
+                <span className="w-[34px] text-right font-extrabold tabular-nums" style={{ color: '#0b2556' }}>{formatNumero(x.v)}</span>
+                <span className="w-[38px] text-right tabular-nums text-slate-500">{formatDecimal((x.v / total) * 100, 1)}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Tendencia mensual {P} (año completo) vs {A} (hasta el mes del corte). */
+function TarjetaTendencia({ nombre, mesesP, mesesA, P, A, mesCorte }: { nombre: string; mesesP: number[]; mesesA: (number | null)[]; P: number; A: number; mesCorte: number }) {
+  const W = 640, H = 168, x0 = 34, x1 = W - 14, y0 = 22, y1 = H - 26;
+  const max = Math.max(1, ...mesesP, ...mesesA.map((v) => v ?? 0));
+  const tope = Math.ceil(max / 4) * 4 || 4;
+  const X = (i: number) => x0 + ((x1 - x0) * i) / 11;
+  const Y = (v: number) => y1 - ((y1 - y0) * v) / tope;
+  const linea = (vs: (number | null)[]) => vs.map((v, i) => (v == null ? null : `${X(i)},${Y(v)}`)).filter(Boolean).join(' ');
+  return (
+    <div className="h-full overflow-hidden rounded-[12px] border border-[#c9d6e8] bg-white px-2.5 py-1.5" data-tendencia>
+      <div className="flex items-center gap-2">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={MARINO} strokeWidth={2.2} aria-hidden><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></svg>
+        <p className="text-[13.5px] font-extrabold" style={{ color: '#0b2556' }}>Tendencia mensual — {nombre}</p>
+        <span className="ml-auto flex items-center gap-3 text-[10.5px] font-bold">
+          <span className="flex items-center gap-1" style={{ color: '#1f4a8f' }}><span className="h-[3px] w-4 rounded" style={{ background: '#1f4a8f' }} />{P}</span>
+          <span className="flex items-center gap-1" style={{ color: '#5d9a17' }}><span className="h-[3px] w-4 rounded" style={{ background: LIMA }} />{A}</span>
+        </span>
+      </div>
+      <p className="text-[10px] text-slate-500">Casos por mes · {A} hasta {MESES_CORTOS[mesCorte]} (mes del corte)</p>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} aria-hidden>
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+          <g key={t}>
+            <line x1={x0} x2={x1} y1={Y(tope * t)} y2={Y(tope * t)} stroke="#e5eaf2" />
+            <text x={x0 - 5} y={Y(tope * t) + 3} textAnchor="end" fontSize="9" fill="#64748b">{formatNumero(Math.round(tope * t))}</text>
+          </g>
+        ))}
+        {MESES_CORTOS.map((m, i) => <text key={m} x={X(i)} y={H - 9} textAnchor="middle" fontSize="9.5" fill="#334155">{m}</text>)}
+        <polyline points={linea(mesesP)} fill="none" stroke="#1f4a8f" strokeWidth="2.2" />
+        <polyline points={linea(mesesA)} fill="none" stroke={LIMA} strokeWidth="2.6" />
+        {mesesP.map((v, i) => <g key={`p${i}`}><circle cx={X(i)} cy={Y(v)} r="2.8" fill="#fff" stroke="#1f4a8f" strokeWidth="1.6" /><text x={X(i)} y={Y(v) + 12} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#1f4a8f">{v}</text></g>)}
+        {mesesA.map((v, i) => v == null ? null : <g key={`a${i}`}><circle cx={X(i)} cy={Y(v)} r="3" fill={LIMA} stroke="#3f7a1c" strokeWidth="1.2" /><text x={X(i)} y={Y(v) - 6} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#3f7a1c">{v}</text></g>)}
+      </svg>
+    </div>
+  );
+}
+
+export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: DatosMicrogerencia; nodo: NodoMicrogerencia; esGeneral: boolean; delito: string }>(
+  function LaminaMapaSeguridadDelito({ datos, nodo, esGeneral, delito }, ref) {
+    const { anioActual: A, anioAnterior: P } = datos;
+    const corte = datos.fechaCorte ?? datos.actualFin;
+    const mesCorte = Number(corte.split('-')[1]) - 1;
+    const periodoA = datos.periodoEtiqueta ?? `Ene – ${MESES_CORTOS[mesCorte]} ${A}`;
+    const periodoP = datos.comparacionEtiqueta ?? `Ene – ${MESES_CORTOS[mesCorte]} ${P}`;
+    const cobertura = esGeneral ? 'MEPOY' : etiquetaUnidad(nodo, esGeneral);
+    const nombre = nombreDelitoLargo(delito);
+    const nombreTitulo = nombre.charAt(0) + nombre.slice(1).toLowerCase();
+
+    const c = useMemo(() => {
+      const reg = datos.registros;
+      if (!reg) return null;
+      const pred = esGeneral ? () => true : predicadoDeNodo(nodo);
+      const f = (l: CrimeRecord[]) => l.filter((r) => r.delito === delito && pred(r));
+      const completo = f(reg.completo), anterior = f(reg.anterior), actual = f(reg.actual);
+      const mesesP = Array<number>(12).fill(0), mesesA: (number | null)[] = Array.from({ length: 12 }, (_, i) => (i <= mesCorte ? 0 : null));
+      for (const r of completo) if (r.mes) mesesP[r.mes - 1]++;
+      for (const r of actual) if (r.mes && mesesA[r.mes - 1] != null) mesesA[r.mes - 1] = (mesesA[r.mes - 1] as number) + 1;
+      let urbano = 0, rural = 0;
+      for (const r of actual) { const z = String(r.zona ?? '').toUpperCase(); if (z.startsWith('URB')) urbano++; else if (z.startsWith('RUR')) rural++; }
+      return {
+        totalAnio: completo.length, anterior: anterior.length, actual: actual.length, actualRecs: actual,
+        barrios: rankingBarrios(datos, pred, 5, delito).map((b) => ({ nombre: b.nombre, casos: b.casos })),
+        armas: ranking(actual, (r) => r.armas), modalidades: ranking(actual, (r) => r.modalidad), sitios: ranking(actual, (r) => r.claseSitio), causas: ranking(actual, (r) => r.causaLesion),
+        mesesP, mesesA, urbano, rural,
+      };
+    }, [datos, nodo, esGeneral, delito, mesCorte]);
+    const tablas = useMemo(() => tablasUnidadesMapa(datos, nodo, esGeneral, delito), [datos, nodo, esGeneral, delito]);
+    const matriz = useMemo(() => matrizDiaHora(datos, nodo, esGeneral, delito), [datos, nodo, esGeneral, delito]);
+    if (!c) return <div ref={ref} style={{ width: ANCHO, height: ALTO }} />;
+
+    const dif = c.actual - c.anterior;
+    const pct = c.anterior > 0 ? (dif / c.anterior) * 100 : null;
+    const sinProyeccion = (datos.mesesSeleccionados?.length ?? 0) > 0 || /^\d/.test(periodoA);
+    const dias = datos.diasHastaLaFecha ?? 0;
+    const casosDia = dias > 0 ? c.actual / dias : 0;
+    const proyeccion = Math.round(casosDia * 365);
+    const difProy = proyeccion - c.totalAnio;
+    const signoPct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatDecimal(Math.abs(v), 1)} %`;
+
+    // Análisis: solo afirmaciones respaldadas por las cifras de la lámina.
+    const analisis: string[] = [];
+    analisis.push(`En ${periodoA} se registran ${formatNumero(c.actual)} casos de ${nombre.toLowerCase()}: ${dif === 0 ? 'la misma cantidad que' : `${dif > 0 ? 'aumento' : 'reducción'} de ${formatNumero(Math.abs(dif))} casos${pct != null ? ` (${signoPct(pct)})` : ''} frente a`} ${periodoP} (${formatNumero(c.anterior)}).`);
+    const filasT = tablas[0]?.filas ?? [];
+    const mayor = [...filasT].sort((a, b) => b.actual - a.actual)[0];
+    if (mayor && mayor.actual > 0) analisis.push(`${tablas[0].titulo.includes('ESTACI') ? 'La estación' : 'La unidad'} con más casos es ${mayor.nombre} (${formatNumero(mayor.actual)}${c.actual > 0 ? `, ${formatDecimal((mayor.actual / c.actual) * 100, 1)} %` : ''}).`);
+    const sube = [...filasT].filter((f) => f.actual > f.anterior).sort((a, b) => (b.actual - b.anterior) - (a.actual - a.anterior))[0];
+    const baja = [...filasT].filter((f) => f.actual < f.anterior).sort((a, b) => (a.actual - a.anterior) - (b.actual - b.anterior))[0];
+    if (sube || baja) analisis.push([sube ? `Mayor incremento: ${sube.nombre} (+${formatNumero(sube.actual - sube.anterior)})` : '', baja ? `mayor reducción: ${baja.nombre} (${formatNumero(baja.actual - baja.anterior)})` : ''].filter(Boolean).join('; ') + '.');
+    if (c.barrios.length) analisis.push(`Barrios más afectados: ${c.barrios.slice(0, 3).map((b) => `${capital(b.nombre)} (${formatNumero(b.casos)})`).join(', ')}.`);
+    const caract = [c.modalidades.items[0] ? `modalidad «${capital(c.modalidades.items[0].nombre)}»` : '', c.armas.items[0] ? `arma «${capital(c.armas.items[0].nombre)}»` : '', c.sitios.items[0] ? `sitio «${capital(c.sitios.items[0].nombre)}»` : ''].filter(Boolean);
+    if (caract.length) analisis.push(`Predominan: ${caract.join(', ')}.`);
+    const totDia = matriz.celdas.map((f) => f.reduce((t, v) => t + v, 0));
+    const totHora = Array.from({ length: 24 }, (_, h) => matriz.celdas.reduce((t, f) => t + f[h], 0));
+    const dMax = totDia.indexOf(Math.max(...totDia)), hMax = totHora.indexOf(Math.max(...totHora));
+    if (totDia[dMax] > 0) analisis.push(`Mayor concentración temporal: ${['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][dMax]} (${formatNumero(totDia[dMax])} casos) y la franja de las ${String(hMax).padStart(2, '0')}:00 (${formatNumero(totHora[hMax])} casos).`);
+    if (!sinProyeccion && dias > 0) analisis.push(`Con ${formatDecimal(casosDia, 1)} casos por día, ${A} cerraría con cerca de ${formatNumero(proyeccion)} casos, ${difProy === 0 ? 'igual que' : `${formatNumero(Math.abs(difProy))} ${difProy > 0 ? 'más' : 'menos'} que`} ${P} completo (${formatNumero(c.totalAnio)}).`);
+
+    const kpi = (titulo: string, v: number, fondo: string, color = '#fff') => (
+      <div className="flex w-[128px] flex-col items-center justify-center rounded-[12px]" style={{ background: fondo, border: '2px solid #102D54', color }}>
+        <p className="text-[14px] font-bold leading-none">{titulo}</p>
+        <p className="mt-1 text-[27px] font-extrabold leading-none">{formatNumero(v)}</p>
+        <p className="mt-[3px] text-[11.5px] font-bold leading-none">Casos</p>
+      </div>
+    );
+    const R = 236; // radio del círculo del mapa
+    const CXm = 300, CYm = 452;
+    const xT = 566, wT = 418;
+    // Estaciones arriba (alto según sus filas) y CAI debajo con el resto, hasta la matriz.
+    const tA = 200, finT = 702;
+    const hT0 = tablas.length === 2 ? Math.min(220, 100 + tablas[0].filas.length * 22) : finT - tA;
+    // Estación / CAI con pocas filas: el cuadro a su medida y, debajo, las zonas de atención con más casos.
+    const zonas = !esGeneral ? topZonasMapa(datos, nodo, delito).slice(0, 5) : [];
+    const altoUnico = zonas.length ? Math.min(finT - tA, 120 + (tablas[0]?.filas.length ?? 0) * 30) : finT - tA;
+    const cajasT = tablas.length === 2 ? [{ top: tA, alto: hT0 }, { top: tA + hT0 + 8, alto: finT - tA - hT0 - 8 }] : [{ top: tA, alto: altoUnico }];
+    const yZonasT = tA + altoUnico + 8;
+    const xR = 998, wR = ANCHO - xR - 10, gap = 8, wC = (wR - 2 * gap) / 3;
+
+    return (
+      <div ref={ref} data-informe-microgerencia data-lamina-mapa-delito={delito} className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#ffffff', fontFamily: FUENTE, color: '#1f2937' }}>
+        <EncabezadoLamina
+          titulo={`MAPA DE SEGURIDAD DEL TERRITORIO – ${nombre}`} tituloCompleto={{ blanco: 'MAPA DE SEGURIDAD DEL TERRITORIO –', lima: nombre, colorLima: '#ffe14a' }}
+          periodo={periodoA} comparacion={periodoP} corte={corte} cobertura={cobertura} fuente="ANDES"
+        />
+
+        {/* KPI */}
+        <div className="absolute flex items-stretch gap-[8px]" style={{ left: 16, top: 110, height: 78 }} data-kpi-delito>
+          {kpi(`Total ${P}`, c.totalAnio, 'linear-gradient(180deg,#9aa0a6,#5f656b)')}
+          {kpi(`${P}`, c.anterior, '#ffffff', '#102D54')}
+          {kpi(`${A}`, c.actual, 'linear-gradient(180deg,#86c24a,#4c8a22)')}
+          <div className="flex w-[206px] items-center rounded-[12px] bg-white" style={{ border: '2px solid #102D54' }}>
+            <div className="flex-1 text-center">
+              <p className="text-[29px] font-extrabold leading-none" style={{ color: dif > 0 ? ROJO : VERDE }}>{dif > 0 ? '+' : ''}{formatNumero(dif)}</p>
+              <p className="mt-1 text-[13px] font-bold leading-none" style={{ color: MARINO }}>Diferencia</p>
+            </div>
+            <span className="h-[46px] w-[2px]" style={{ background: MARINO }} />
+            <div className="w-[96px] text-center">
+              <p className="text-[24px] font-extrabold leading-none" style={{ color: dif > 0 ? ROJO : VERDE }}>{pct == null ? 'N/A' : signoPct(pct)}</p>
+              <p className="mt-1 text-[13px] font-bold leading-none" style={{ color: MARINO }}>Variación</p>
+            </div>
+          </div>
+          <div className="flex w-[322px] items-center rounded-[12px] px-2" style={{ background: 'linear-gradient(180deg,#e3edf9,#b9cfee)', border: '2px solid #102D54', color: MARINO }}>
+            <div className="w-[86px] shrink-0 text-center">
+              <p className="text-[12.5px] font-extrabold leading-none">Proyección Anual</p>
+              <p className="mt-1 text-[24px] font-extrabold leading-none">{sinProyeccion ? 'N/A' : formatDecimal(casosDia, casosDia < 10 ? 1 : 0)}</p>
+              <p className="mt-[2px] text-[10.5px] font-bold leading-none">Casos x Día</p>
+            </div>
+            <span className="mx-1.5 h-[48px] w-[2px]" style={{ background: MARINO }} />
+            <div className="flex-1 text-[14px] font-bold leading-[1.3]">
+              <p>{A} = <span className="text-[19px] font-extrabold" style={{ color: ROJO }}>{sinProyeccion ? 'N/A' : formatNumero(proyeccion)}</span></p>
+              <p>{P} = <span className="text-[19px] font-extrabold">{formatNumero(c.totalAnio)}</span></p>
+            </div>
+            <span className="mx-1.5 h-[48px] w-[2px]" style={{ background: MARINO }} />
+            <div className="w-[64px] text-center">
+              <p className="text-[21px] font-extrabold leading-none" style={{ color: !sinProyeccion && difProy > 0 ? ROJO : MARINO }}>{sinProyeccion ? 'N/A' : `${difProy > 0 ? '+' : ''}${formatNumero(difProy)}`}</p>
+              <p className="mt-1 text-[10.5px] font-bold leading-none">Dif. Vs {P}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Mapa: círculo limpio, sin líneas ni conectores */}
+        <div className="absolute overflow-hidden rounded-full bg-white" style={{ left: CXm - R, top: CYm - R, width: R * 2, height: R * 2, border: '3px solid #2e5d8a', boxShadow: '0 0 0 7px #e3e7ec' }} data-mapa-circulo>
+          {esGeneral ? (
+            <MapaSeguridadGeneral datos={datos} delitos={[delito]} solo={delito} />
+          ) : (
+            <>
+              <div className="absolute" style={{ left: 34, top: 52, width: R * 2 - 68, height: R * 2 - 90 }}>
+                <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={[delito]} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R * 2 - 68) / (R * 2 - 90)} transparente />
+              </div>
+              <p className="absolute left-0 w-full text-center text-[21px] font-extrabold" style={{ top: 18, color: VERDE }}>{nombreCorto(cobertura)}</p>
+            </>
+          )}
+        </div>
+
+        {/* Comportamiento por estación / CAI */}
+        {tablas.map((t, k) => (
+          <TablaUnidades key={t.titulo} {...t} total={t.total ?? { completo: c.totalAnio, anterior: c.anterior, actual: c.actual }} P={P} A={A} left={xT} ancho={wT} top={cajasT[k].top} alto={cajasT[k].alto} compacto />
+        ))}
+
+        {zonas.length > 0 && tablas.length < 2 && finT - yZonasT >= 140 && (
+          <div className="absolute" style={{ left: xT, top: yZonasT, width: wT, height: finT - yZonasT }}>
+            <TarjetaRanking titulo="Zonas de atención con más casos" subtitulo={`Top 5, vigencia ${A}`} encabezado="Zona" datos={{ items: zonas, total: c.actual }} totalDelito={c.actual} icono={<IconoEdificio size={18} />} />
+          </div>
+        )}
+
+        {/* Componentes de análisis */}
+        <div className="absolute grid grid-cols-3 grid-rows-2" style={{ left: xR, top: 108, width: wR, height: 388, gap }}>
+          <TarjetaRanking titulo="Barrios más afectados" subtitulo={`Top 5, vigencia ${A}`} encabezado="Barrio" datos={{ items: c.barrios, total: c.actual }} totalDelito={c.actual} icono={<IconoEdificio size={18} />} />
+          <TarjetaRanking titulo="Armas empleadas" subtitulo={`Top 5, vigencia ${A}`} encabezado="Arma" datos={c.armas} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><path d="M3 21l7-7M14 4l6 6-8 8-6-6z" /></svg>} />
+          <TarjetaRanking titulo="Modalidades principales" subtitulo={`Top 5, vigencia ${A}`} encabezado="Modalidad" datos={c.modalidades} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></svg>} />
+          <TarjetaRanking titulo="Clase de sitio" subtitulo={`Top 5, vigencia ${A}`} encabezado="Clase" datos={c.sitios} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="4" y="3" width="16" height="18" rx="1" /><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2" /></svg>} />
+          <TarjetaRanking titulo="Causa de lesión" subtitulo={`Top 5, vigencia ${A}`} encabezado="Causa" datos={c.causas} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>} />
+          <TarjetaZonas urbano={c.urbano} rural={c.rural} A={A} />
+        </div>
+        <div className="absolute" style={{ left: xR, top: 504, width: wR, height: 206 }}>
+          <TarjetaTendencia nombre={nombreTitulo} mesesP={c.mesesP} mesesA={c.mesesA} P={P} A={A} mesCorte={mesCorte} />
+        </div>
+
+        {/* Matriz de calor (abajo a la izquierda) */}
+        <MatrizCalor celdas={matriz.celdas} A={A} caja={{ left: 10, top: 712, width: 978, height: 220 }} />
+
+        {/* Análisis descriptivo general (abajo a la derecha) */}
+        <div className="absolute overflow-hidden rounded-[14px] bg-white" style={{ left: xR, top: 718, width: wR, height: 214, border: '2px solid #1f3864' }} data-analisis-delito>
+          <div className="flex items-center gap-2 px-3 text-white" style={{ height: 32, background: 'linear-gradient(90deg, #0c2350, #1f3864)' }}>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} aria-hidden><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></svg>
+            <p className="text-[16px] font-extrabold">Análisis descriptivo general</p>
+          </div>
+          <ul className="space-y-[3px] px-3 py-1.5 text-[11.8px] leading-[1.25] text-slate-800">
+            {analisis.map((t, i) => <li key={i} className="flex gap-2"><span className="mt-[5px] h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: LIMA }} />{t}</li>)}
+          </ul>
+        </div>
+      </div>
+    );
+  },
+);

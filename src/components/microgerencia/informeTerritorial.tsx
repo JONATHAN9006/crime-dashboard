@@ -16,7 +16,8 @@ import { LaminaOperatividad } from './LaminaOperatividad';
 import { LaminaDelito } from './LaminaDelito';
 import { LaminaVariablesDelictivas } from './LaminaVariablesDelictivas';
 import { LaminaDiaADia } from './LaminaDiaADia';
-import { LaminaMapaSeguridad, indiceDelitoMapa } from './LaminaMapaSeguridad';
+import { LaminaMapaSeguridad, indiceDelitoMapa, nombreDelitoLargo } from './LaminaMapaSeguridad';
+import { LaminaMapaSeguridadDelito } from './LaminaMapaSeguridadDelito';
 import { MESES_LARGOS } from '../../data/diaADia';
 import type { CrimeRecord } from '../../types/crime';
 import { ALTO, ANCHO, LaminaMicrogerencia, capturarLamina, cargarFuenteLamina, etiquetaUnidad, type FuenteLamina } from './InformeEjecutivoMicrogerencia';
@@ -64,12 +65,12 @@ export function seccionDelito(datos: DatosMicrogerencia, nodo: NodoMicrogerencia
 }
 
 /** Producto N.º 2 «Mapa de Seguridad del Territorio» de una unidad (sin datos de los 15 delitos: no se genera). */
-export function seccionMapaSeguridad(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, conAnalisis = true): SeccionTerritorial {
+export function seccionMapaSeguridad(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, conAnalisis = true, delito?: string): SeccionTerritorial {
   const esGeneral = nodo === datos.general;
   const reg = datos.registros;
   const pred = esGeneral ? () => true : predicadoDeNodo(nodo);
-  const hay = !!reg && [reg.completo, reg.anterior, reg.actual].some((l) => l.some((r) => indiceDelitoMapa(r.delito) >= 0 && pred(r)));
-  return { grupo: 'Mapa de seguridad del territorio', datos, fuente: 'mapaseguridad', nodo, esGeneral, unidad: etiquetaUnidad(nodo, esGeneral), sinInformacion: !hay, conAnalisis };
+  const hay = !!reg && [reg.completo, reg.anterior, reg.actual].some((l) => l.some((r) => (delito ? r.delito === delito : indiceDelitoMapa(r.delito) >= 0) && pred(r)));
+  return { grupo: 'Mapa de seguridad del territorio', datos, fuente: 'mapaseguridad', nodo, esGeneral, unidad: etiquetaUnidad(nodo, esGeneral), sinInformacion: !hay, conAnalisis, ...(delito ? { delito } : {}) };
 }
 
 /** Día a Día de una unidad y un mes (registros ya filtrados salvo cobertura). */
@@ -130,7 +131,9 @@ export async function capturarLaminas(
         raiz.render(s.fuente === 'delito' && s.delito
           ? <LaminaDelito key={`${i}-${s.delito}-${s.unidad}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} delito={s.delito} />
           : s.fuente === 'mapaseguridad'
-          ? <LaminaMapaSeguridad key={`${i}-${s.fuente}-${s.unidad}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} conAnalisis={s.conAnalisis !== false} />
+          ? (s.delito
+            ? <LaminaMapaSeguridadDelito key={`${i}-${s.fuente}-${s.unidad}-${s.delito}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} delito={s.delito} />
+            : <LaminaMapaSeguridad key={`${i}-${s.fuente}-${s.unidad}`} ref={(n) => { el = n; }} datos={s.datos} nodo={s.nodo} esGeneral={s.esGeneral} conAnalisis={s.conAnalisis !== false} />)
           : s.fuente === 'diaadia' && s.diaADia
           ? <LaminaDiaADia key={`${i}-${s.fuente}-${s.unidad}-${s.diaADia.mes}`} ref={(n) => { el = n; }} {...s.diaADia} nodo={s.nodo} esGeneral={s.esGeneral} unidad={s.unidad} />
           : s.fuente === 'variables'
@@ -207,7 +210,7 @@ export async function generarPdfTerritorial(p: ParametrosPdfTerritorial): Promis
   let grupoActual = '';
   incluidas.forEach(({ s }, i) => {
     if (s.grupo !== grupoActual) { grupoActual = s.grupo; filas.push({ tipo: 'grupo', texto: s.grupo }); }
-    const texto = s.fuente === 'mapaseguridad' ? `Mapa de Seguridad del Territorio — ${s.unidad}` : s.fuente === 'operatividad' ? `Consolidado operativo — ${s.unidad}` : s.fuente === 'variables' ? `Matriz de calor y variables — ${s.unidad}` : s.fuente === 'diaadia' ? `Día a día ${s.diaADia ? MESES_LARGOS[s.diaADia.mes - 1].toLowerCase() + ' ' + s.diaADia.anio : ''} — ${s.unidad}` : s.fuente === 'delito' ? `Delito ${s.delito ?? ''} — ${s.unidad}` : s.grupo === 'Microgerencia general' ? 'Lámina ejecutiva consolidada' : `Microgerencia — ${s.unidad}`;
+    const texto = s.fuente === 'mapaseguridad' ? `Mapa de Seguridad del Territorio${s.delito ? ` – ${nombreDelitoLargo(s.delito)}` : ''} — ${s.unidad}` : s.fuente === 'operatividad' ? `Consolidado operativo — ${s.unidad}` : s.fuente === 'variables' ? `Matriz de calor y variables — ${s.unidad}` : s.fuente === 'diaadia' ? `Día a día ${s.diaADia ? MESES_LARGOS[s.diaADia.mes - 1].toLowerCase() + ' ' + s.diaADia.anio : ''} — ${s.unidad}` : s.fuente === 'delito' ? `Delito ${s.delito ?? ''} — ${s.unidad}` : s.grupo === 'Microgerencia general' ? 'Lámina ejecutiva consolidada' : `Microgerencia — ${s.unidad}`;
     filas.push({ tipo: 'item', texto, unidad: s.unidad, detalle: s.grupo, pagina: i });
   });
   if (anexosNodos.length || anexosExtras.length) {
