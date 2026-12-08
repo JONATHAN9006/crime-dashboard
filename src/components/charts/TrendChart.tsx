@@ -254,7 +254,9 @@ function CapaMaximosMes({ data, xKey, seriesKeys, top }: { data: Record<string, 
   );
 }
 
-export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValores, seriesColors, mostrarLineaTendencia, mostrarValorMensualAlPie, resaltarMaximos = 0 }: {
+export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValores, seriesColors, mostrarLineaTendencia, mostrarValorMensualAlPie, resaltarMaximos = 0, sinAnimacion = false }: {
+  /** Láminas para descargar: sin animación, para que la imagen salga completa. */
+  sinAnimacion?: boolean;
   // Marca con recuadro rojo los N meses con más casos (0 = no marcar).
   resaltarMaximos?: number;
   data: Record<string, any>[];
@@ -359,6 +361,7 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
               strokeWidth={2.5}
               dot={data.length <= 40 ? { r: 3 } : false}
               activeDot={{ r: 5 }}
+              isAnimationActive={!sinAnimacion}
             />
           );
         })}

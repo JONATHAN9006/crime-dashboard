@@ -2,9 +2,12 @@ import { forwardRef, useMemo } from 'react';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
 import { esValorValido } from '../../data/microgerenciaDelito';
-import { formatDecimal, formatNumero } from '../../utils/aggregations';
+import { MESES_NOMBRES, formatDecimal, formatNumero } from '../../utils/aggregations';
+import { colorAnio } from '../../utils/coloresAnio';
+import { TrendChart } from '../charts/TrendChart';
+import { analizarTendenciaMensual } from '../../utils/analisisTendencia';
 import type { CrimeRecord } from '../../types/crime';
-import { ALTO, ANCHO, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, etiquetaUnidad, nombreCorto } from './InformeEjecutivoMicrogerencia';
+import { ALTO, ANCHO, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, PieLamina, etiquetaUnidad, nombreCorto } from './InformeEjecutivoMicrogerencia';
 import {
   IconoEdificio, MapaSeguridadGeneral, MatrizCalor, TablaUnidades, matrizDiaHora, nombreDelitoLargo, rankingBarrios, tablasUnidadesMapa, topZonasMapa,
 } from './LaminaMapaSeguridad';
@@ -114,38 +117,31 @@ function TarjetaZonas({ urbano, rural, A }: { urbano: number; rural: number; A: 
   );
 }
 
-/** Tendencia mensual {P} (año completo) vs {A} (hasta el mes del corte). */
-function TarjetaTendencia({ nombre, mesesP, mesesA, P, A, mesCorte }: { nombre: string; mesesP: number[]; mesesA: (number | null)[]; P: number; A: number; mesCorte: number }) {
-  const W = 640, H = 168, x0 = 34, x1 = W - 14, y0 = 22, y1 = H - 26;
-  const max = Math.max(1, ...mesesP, ...mesesA.map((v) => v ?? 0));
-  const tope = Math.ceil(max / 4) * 4 || 4;
-  const X = (i: number) => x0 + ((x1 - x0) * i) / 11;
-  const Y = (v: number) => y1 - ((y1 - y0) * v) / tope;
-  const linea = (vs: (number | null)[]) => vs.map((v, i) => (v == null ? null : `${X(i)},${Y(v)}`)).filter(Boolean).join(' ');
+/**
+ * Tendencia mensual — la MISMA gráfica del dashboard (TrendChart): {P} y {A}
+ * en el mismo periodo evaluable (1 ene → corte de cada año), los 3 meses más
+ * altos en recuadro rojo punteado y, si hay datos suficientes, la línea de
+ * tendencia y la proyección calculadas con analizarTendenciaMensual.
+ */
+function TarjetaTendencia({ nombre, mesesP, mesesA, P, A, mesCorte, ultimoMesCompleto, totalAnioP, alto }: { nombre: string; mesesP: number[]; mesesA: number[]; P: number; A: number; mesCorte: number; ultimoMesCompleto: boolean; totalAnioP: number; alto: number }) {
+  const kP = String(P), kA = String(A);
+  const meses = MESES_NOMBRES.slice(0, mesCorte + 1);
+  const serieA = meses.map((mes, i) => ({ mes, casos: mesesA[i] }));
+  const serieP = meses.map((mes, i) => ({ mes, casos: mesesP[i] }));
+  const casosA = mesesA.reduce((t, v) => t + v, 0), casosP = mesesP.reduce((t, v) => t + v, 0);
+  const analisis = analizarTendenciaMensual(serieA, serieP, { casosActual: casosA, casosAnterior: casosP, variacionPct: casosP > 0 ? ((casosA - casosP) / casosP) * 100 : null, disponible: true }, totalAnioP, ultimoMesCompleto, A, P);
+  const tend = new Map(analisis.serieConLineaTendencia.map((p: Record<string, any>) => [p.mes, p]));
+  const datos = meses.map((mes, i) => ({ mes, [kP]: mesesP[i], [kA]: mesesA[i], _tendencia: (tend.get(mes) as any)?._tendencia ?? null, _proyeccion: (tend.get(mes) as any)?._proyeccion ?? null }));
+  const colores: Record<string, string> = { [kP]: colorAnio(0, 2), [kA]: colorAnio(1, 2) };
+  const conTendencia = !!analisis.tendenciaGeneral?.lineaTendencia;
   return (
-    <div className="h-full overflow-hidden rounded-[12px] border border-[#c9d6e8] bg-white px-2.5 py-1.5" data-tendencia>
+    <div className="h-full overflow-hidden rounded-[12px] border border-[#c9d6e8] bg-white px-2.5 pt-1.5" data-tendencia>
       <div className="flex items-center gap-2">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={MARINO} strokeWidth={2.2} aria-hidden><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></svg>
-        <p className="text-[13.5px] font-extrabold" style={{ color: '#0b2556' }}>Tendencia mensual — {nombre}</p>
-        <span className="ml-auto flex items-center gap-3 text-[10.5px] font-bold">
-          <span className="flex items-center gap-1" style={{ color: '#1f4a8f' }}><span className="h-[3px] w-4 rounded" style={{ background: '#1f4a8f' }} />{P}</span>
-          <span className="flex items-center gap-1" style={{ color: '#5d9a17' }}><span className="h-[3px] w-4 rounded" style={{ background: LIMA }} />{A}</span>
-        </span>
+        <p className="text-[13.5px] font-extrabold" style={{ color: '#0b2556' }}>Tendencia Mensual — {nombre}</p>
       </div>
-      <p className="text-[10px] text-slate-500">Casos por mes · {A} hasta {MESES_CORTOS[mesCorte]} (mes del corte)</p>
-      <svg width="100%" viewBox={`0 0 ${W} ${H}`} aria-hidden>
-        {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-          <g key={t}>
-            <line x1={x0} x2={x1} y1={Y(tope * t)} y2={Y(tope * t)} stroke="#e5eaf2" />
-            <text x={x0 - 5} y={Y(tope * t) + 3} textAnchor="end" fontSize="9" fill="#64748b">{formatNumero(Math.round(tope * t))}</text>
-          </g>
-        ))}
-        {MESES_CORTOS.map((m, i) => <text key={m} x={X(i)} y={H - 9} textAnchor="middle" fontSize="9.5" fill="#334155">{m}</text>)}
-        <polyline points={linea(mesesP)} fill="none" stroke="#1f4a8f" strokeWidth="2.2" />
-        <polyline points={linea(mesesA)} fill="none" stroke={LIMA} strokeWidth="2.6" />
-        {mesesP.map((v, i) => <g key={`p${i}`}><circle cx={X(i)} cy={Y(v)} r="2.8" fill="#fff" stroke="#1f4a8f" strokeWidth="1.6" /><text x={X(i)} y={Y(v) + 12} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#1f4a8f">{v}</text></g>)}
-        {mesesA.map((v, i) => v == null ? null : <g key={`a${i}`}><circle cx={X(i)} cy={Y(v)} r="3" fill={LIMA} stroke="#3f7a1c" strokeWidth="1.2" /><text x={X(i)} y={Y(v) - 6} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#3f7a1c">{v}</text></g>)}
-      </svg>
+      <p className="text-[10px] text-slate-500">Casos por mes · mismo periodo evaluable: 1 ene – corte de cada año</p>
+      <TrendChart data={datos} xKey="mes" seriesKeys={[kP, kA]} seriesColors={colores} resaltarMaximos={Math.min(3, datos.length)} mostrarLineaTendencia={conTendencia} height={alto} sinAnimacion />
     </div>
   );
 }
@@ -167,9 +163,10 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
       const pred = esGeneral ? () => true : predicadoDeNodo(nodo);
       const f = (l: CrimeRecord[]) => l.filter((r) => r.delito === delito && pred(r));
       const completo = f(reg.completo), anterior = f(reg.anterior), actual = f(reg.actual);
-      const mesesP = Array<number>(12).fill(0), mesesA: (number | null)[] = Array.from({ length: 12 }, (_, i) => (i <= mesCorte ? 0 : null));
-      for (const r of completo) if (r.mes) mesesP[r.mes - 1]++;
-      for (const r of actual) if (r.mes && mesesA[r.mes - 1] != null) mesesA[r.mes - 1] = (mesesA[r.mes - 1] as number) + 1;
+      // Mismo periodo evaluable de cada año (como la Tendencia Mensual del dashboard).
+      const mesesP = Array<number>(12).fill(0), mesesA = Array<number>(12).fill(0);
+      for (const r of anterior) if (r.mes) mesesP[r.mes - 1]++;
+      for (const r of actual) if (r.mes) mesesA[r.mes - 1]++;
       let urbano = 0, rural = 0;
       for (const r of actual) { const z = String(r.zona ?? '').toUpperCase(); if (z.startsWith('URB')) urbano++; else if (z.startsWith('RUR')) rural++; }
       return {
@@ -217,18 +214,25 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
         <p className="mt-[3px] text-[11.5px] font-bold leading-none">Casos</p>
       </div>
     );
-    const R = 236; // radio del círculo del mapa
-    const CXm = 300, CYm = 452;
-    const xT = 566, wT = 418;
+    // Rejilla: márgenes de 12 px, separación de 8 px y todo termina antes del pie (58 px).
+    const M = 12, G = 8, FIN = ALTO - 58 - 10;
+    const xR = 998, wR = ANCHO - xR - M;
+    const yMatriz = 642;
+    const ALTO_CARDS = 304;
+    const altoTend = yMatriz - G - (110 + ALTO_CARDS + G);
+    const [anioC, mesC, diaC] = corte.split('-').map(Number);
+    const ultimoMesCompleto = new Date(anioC, mesC, 0).getDate() === diaC;
+    const R = 210; // radio del círculo del mapa
+    const CXm = M + 14 + R, CYm = 196 + R + 10;
+    const xT = 566, wT = xR - G - xT;
     // Estaciones arriba (alto según sus filas) y CAI debajo con el resto, hasta la matriz.
-    const tA = 200, finT = 702;
-    const hT0 = tablas.length === 2 ? Math.min(220, 100 + tablas[0].filas.length * 22) : finT - tA;
+    const tA = 194, finT = yMatriz - G;
+    const hT0 = tablas.length === 2 ? Math.min(200, 100 + tablas[0].filas.length * 20) : finT - tA;
     // Estación / CAI con pocas filas: el cuadro a su medida y, debajo, las zonas de atención con más casos.
     const zonas = !esGeneral ? topZonasMapa(datos, nodo, delito).slice(0, 5) : [];
     const altoUnico = zonas.length ? Math.min(finT - tA, 120 + (tablas[0]?.filas.length ?? 0) * 30) : finT - tA;
     const cajasT = tablas.length === 2 ? [{ top: tA, alto: hT0 }, { top: tA + hT0 + 8, alto: finT - tA - hT0 - 8 }] : [{ top: tA, alto: altoUnico }];
     const yZonasT = tA + altoUnico + 8;
-    const xR = 998, wR = ANCHO - xR - 10, gap = 8, wC = (wR - 2 * gap) / 3;
 
     return (
       <div ref={ref} data-informe-microgerencia data-lamina-mapa-delito={delito} className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#ffffff', fontFamily: FUENTE, color: '#1f2937' }}>
@@ -238,7 +242,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
         />
 
         {/* KPI */}
-        <div className="absolute flex items-stretch gap-[8px]" style={{ left: 16, top: 110, height: 78 }} data-kpi-delito>
+        <div className="absolute flex items-stretch gap-[8px]" style={{ left: M, top: 110, height: 76 }} data-kpi-delito>
           {kpi(`Total ${P}`, c.totalAnio, 'linear-gradient(180deg,#9aa0a6,#5f656b)')}
           {kpi(`${P}`, c.anterior, '#ffffff', '#102D54')}
           {kpi(`${A}`, c.actual, 'linear-gradient(180deg,#86c24a,#4c8a22)')}
@@ -298,7 +302,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
         )}
 
         {/* Componentes de análisis */}
-        <div className="absolute grid grid-cols-3 grid-rows-2" style={{ left: xR, top: 108, width: wR, height: 388, gap }}>
+        <div className="absolute grid grid-cols-3 grid-rows-2" style={{ left: xR, top: 110, width: wR, height: ALTO_CARDS, gap: G }}>
           <TarjetaRanking titulo="Barrios más afectados" subtitulo={`Top 5, vigencia ${A}`} encabezado="Barrio" datos={{ items: c.barrios, total: c.actual }} totalDelito={c.actual} icono={<IconoEdificio size={18} />} />
           <TarjetaRanking titulo="Armas empleadas" subtitulo={`Top 5, vigencia ${A}`} encabezado="Arma" datos={c.armas} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><path d="M3 21l7-7M14 4l6 6-8 8-6-6z" /></svg>} />
           <TarjetaRanking titulo="Modalidades principales" subtitulo={`Top 5, vigencia ${A}`} encabezado="Modalidad" datos={c.modalidades} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></svg>} />
@@ -306,15 +310,15 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
           <TarjetaRanking titulo="Causa de lesión" subtitulo={`Top 5, vigencia ${A}`} encabezado="Causa" datos={c.causas} totalDelito={c.actual} icono={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>} />
           <TarjetaZonas urbano={c.urbano} rural={c.rural} A={A} />
         </div>
-        <div className="absolute" style={{ left: xR, top: 504, width: wR, height: 206 }}>
-          <TarjetaTendencia nombre={nombreTitulo} mesesP={c.mesesP} mesesA={c.mesesA} P={P} A={A} mesCorte={mesCorte} />
+        <div className="absolute" style={{ left: xR, top: 110 + ALTO_CARDS + G, width: wR, height: altoTend }}>
+          <TarjetaTendencia nombre={nombreTitulo} mesesP={c.mesesP} mesesA={c.mesesA} P={P} A={A} mesCorte={mesCorte} ultimoMesCompleto={ultimoMesCompleto} totalAnioP={c.totalAnio} alto={altoTend - 44} />
         </div>
 
         {/* Matriz de calor (abajo a la izquierda) */}
-        <MatrizCalor celdas={matriz.celdas} A={A} caja={{ left: 10, top: 712, width: 978, height: 220 }} />
+        <MatrizCalor celdas={matriz.celdas} A={A} caja={{ left: M, top: yMatriz, width: xR - G - M, height: FIN - yMatriz }} />
 
         {/* Análisis descriptivo general (abajo a la derecha) */}
-        <div className="absolute overflow-hidden rounded-[14px] bg-white" style={{ left: xR, top: 718, width: wR, height: 214, border: '2px solid #1f3864' }} data-analisis-delito>
+        <div className="absolute overflow-hidden rounded-[14px] bg-white" style={{ left: xR, top: yMatriz, width: wR, height: FIN - yMatriz, border: '2px solid #1f3864' }} data-analisis-delito>
           <div className="flex items-center gap-2 px-3 text-white" style={{ height: 32, background: 'linear-gradient(90deg, #0c2350, #1f3864)' }}>
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} aria-hidden><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></svg>
             <p className="text-[16px] font-extrabold">Análisis descriptivo general</p>
@@ -323,6 +327,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
             {analisis.map((t, i) => <li key={i} className="flex gap-2"><span className="mt-[5px] h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: LIMA }} />{t}</li>)}
           </ul>
         </div>
+        <PieLamina fuente="ANDES" nota="Información preliminar sujeta a validación y depuración." />
       </div>
     );
   },
