@@ -230,7 +230,10 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
     const hT0 = tablas.length === 2 ? Math.min(200, 100 + tablas[0].filas.length * 20) : finT - tA;
     // Estación / CAI con pocas filas: el cuadro a su medida y, debajo, las zonas de atención con más casos.
     const zonas = !esGeneral ? topZonasMapa(datos, nodo, delito).slice(0, 5) : [];
-    const altoUnico = zonas.length ? Math.min(finT - tA, 120 + (tablas[0]?.filas.length ?? 0) * 30) : finT - tA;
+    // Siempre se reservan ~170 px para las zonas (antes, con 6 CAI como la Est. Sur, el cuadro
+    // de CAI ocupaba el espacio y las zonas no cabían): el cuadro se ajusta a lo que quede.
+    const ALTO_ZONAS = 170;
+    const altoUnico = zonas.length ? Math.min(finT - tA - G - ALTO_ZONAS, 120 + (tablas[0]?.filas.length ?? 0) * 30) : finT - tA;
     const cajasT = tablas.length === 2 ? [{ top: tA, alto: hT0 }, { top: tA + hT0 + 8, alto: finT - tA - hT0 - 8 }] : [{ top: tA, alto: altoUnico }];
     const yZonasT = tA + altoUnico + 8;
 
@@ -295,7 +298,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
           <TablaUnidades key={t.titulo} {...t} total={t.total ?? { completo: c.totalAnio, anterior: c.anterior, actual: c.actual }} P={P} A={A} left={xT} ancho={wT} top={cajasT[k].top} alto={cajasT[k].alto} compacto />
         ))}
 
-        {zonas.length > 0 && tablas.length < 2 && finT - yZonasT >= 140 && (
+        {zonas.length > 0 && tablas.length < 2 && (
           <div className="absolute" style={{ left: xT, top: yZonasT, width: wT, height: finT - yZonasT }}>
             <TarjetaRanking titulo="Zonas de atención con más casos" subtitulo={`Top 5, vigencia ${A}`} encabezado="Zona" datos={{ items: zonas, total: c.actual }} totalDelito={c.actual} icono={<IconoEdificio size={18} />} />
           </div>
