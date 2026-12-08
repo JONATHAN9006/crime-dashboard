@@ -534,7 +534,7 @@ export function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, 
               </p>
               <p className="text-center font-semibold tabular-nums text-slate-500" style={{ fontSize: fs }}>{formatNumero(f.completo)}</p>
               <p className="text-center font-semibold tabular-nums text-slate-700" style={{ fontSize: fs }}>{formatNumero(f.anterior)}</p>
-              <p className="text-center font-bold tabular-nums" style={{ fontSize: fs, color: MARINO }}>{formatNumero(f.actual)}</p>
+              <p className="text-center font-extrabold tabular-nums" style={{ fontSize: fs, color: d > 0 ? ROJO : d < 0 ? VERDE : MARINO }}>{formatNumero(f.actual)}</p>
               <p className="text-center font-extrabold tabular-nums" style={{ fontSize: fs, color: d > 0 ? ROJO : d < 0 ? VERDE : '#6b7280' }}>{d > 0 ? '+' : ''}{formatNumero(d)}</p>
               <p className="text-center font-extrabold tabular-nums" style={{ fontSize: fs, color: d > 0 ? ROJO : d < 0 ? VERDE : '#6b7280' }}>{textoPct(f.anterior, f.actual)}</p>
             </div>
@@ -544,7 +544,7 @@ export function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, 
           <p className={`truncate pl-3 font-extrabold ${compacto ? 'text-[13px]' : 'text-[15px]'}`}>{compacto ? 'TOTAL' : totalEtiqueta}</p>
           <p className="grid h-full place-items-center bg-[#2f6b4f] text-[15px] font-extrabold tabular-nums">{formatNumero(total.completo)}</p>
           <p className="grid h-full place-items-center bg-[#2f6b4f] text-[15px] font-extrabold tabular-nums">{formatNumero(total.anterior)}</p>
-          <p className="grid h-full place-items-center bg-[#2f6b4f] text-[15px] font-extrabold tabular-nums">{formatNumero(total.actual)}</p>
+          <p className="grid h-full place-items-center text-[15px] font-extrabold tabular-nums" style={{ background: dTot > 0 ? '#b91c1c' : dTot < 0 ? '#2f6b4f' : '#5f656b' }}>{formatNumero(total.actual)}</p>
           <p className="grid h-full place-items-center bg-[#0e4f45] text-[15px] font-extrabold tabular-nums" style={{ color: dTot > 0 ? '#ff5a5a' : '#7CFC9A' }}>{dTot > 0 ? '+' : ''}{formatNumero(dTot)}</p>
           <p className="grid h-full place-items-center bg-[#0e4f45] text-[15px] font-extrabold tabular-nums" style={{ color: dTot > 0 ? '#ff5a5a' : '#7CFC9A' }}>{textoPct(total.anterior, total.actual)}</p>
         </div>
@@ -668,7 +668,7 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
             <p className="mt-1 text-[28px] font-extrabold leading-none">{formatNumero(c.totalAnterior)}</p>
             <p className="mt-[3px] text-[13px] font-bold leading-none">Delitos</p>
           </div>
-          <div className="flex w-[148px] flex-col items-center justify-center rounded-[14px] text-white" style={{ background: 'linear-gradient(180deg,#86c24a,#4c8a22)', border: '2px solid #102D54' }} title={`${A} hasta la fecha de corte`}>
+          <div className="flex w-[148px] flex-col items-center justify-center rounded-[14px] text-white" style={{ background: fondoSegunVariacion(dif), border: '2px solid #102D54' }} title={`${A} hasta la fecha de corte`}>
             <p className="text-[15px] font-bold leading-none">{A}</p>
             <p className="mt-1 text-[28px] font-extrabold leading-none">{formatNumero(c.totalActual)}</p>
             <p className="mt-[3px] text-[13px] font-bold leading-none">Delitos</p>
@@ -823,4 +823,9 @@ export function nombreDelitoLargo(delito: string): string {
   const d = TODOS.find((x) => x.claves.includes(delito));
   if (d) return (NOMBRE_TARJETA[d.nombre] ?? [d.nombre]).join(' ').replace(/^HOMICIDIOS$/, 'HOMICIDIO').toUpperCase();
   return delito.replace(/^H\. /, 'HURTO A ').replace(/^V\. /, 'VIOLENCIA ').replace(/^L\. /, 'LESIONES ').toUpperCase();
+}
+
+/** Fondo del indicador {A}: rojo si el delito aumenta, verde si disminuye, gris si no cambia. */
+export function fondoSegunVariacion(dif: number): string {
+  return dif > 0 ? 'linear-gradient(180deg,#ef4444,#b91c1c)' : dif < 0 ? 'linear-gradient(180deg,#86c24a,#4c8a22)' : 'linear-gradient(180deg,#9aa0a6,#5f656b)';
 }

@@ -9,7 +9,7 @@ import { analizarTendenciaMensual } from '../../utils/analisisTendencia';
 import type { CrimeRecord } from '../../types/crime';
 import { ALTO, ANCHO, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, PieLamina, etiquetaUnidad, nombreCorto } from './InformeEjecutivoMicrogerencia';
 import {
-  IconoEdificio, MapaSeguridadGeneral, MatrizCalor, TablaUnidades, matrizDiaHora, nombreDelitoLargo, rankingBarrios, tablasUnidadesMapa, topZonasMapa,
+  IconoEdificio, MapaSeguridadGeneral, fondoSegunVariacion, MatrizCalor, TablaUnidades, matrizDiaHora, nombreDelitoLargo, rankingBarrios, tablasUnidadesMapa, topZonasMapa,
 } from './LaminaMapaSeguridad';
 
 // ───────────────────────────────────────────────────────────────────────
@@ -245,7 +245,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
         <div className="absolute flex items-stretch gap-[8px]" style={{ left: M, top: 110, height: 76 }} data-kpi-delito>
           {kpi(`Total ${P}`, c.totalAnio, 'linear-gradient(180deg,#9aa0a6,#5f656b)')}
           {kpi(`${P}`, c.anterior, '#ffffff', '#102D54')}
-          {kpi(`${A}`, c.actual, 'linear-gradient(180deg,#86c24a,#4c8a22)')}
+          {kpi(`${A}`, c.actual, fondoSegunVariacion(dif))}
           <div className="flex w-[206px] items-center rounded-[12px] bg-white" style={{ border: '2px solid #102D54' }}>
             <div className="flex-1 text-center">
               <p className="text-[29px] font-extrabold leading-none" style={{ color: dif > 0 ? ROJO : VERDE }}>{dif > 0 ? '+' : ''}{formatNumero(dif)}</p>
