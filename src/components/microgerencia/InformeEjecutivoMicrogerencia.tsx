@@ -302,7 +302,7 @@ export function PieLamina({ fuente, nota }: { fuente: string; nota?: string }) {
 // Textos según la fuente (mismo diseño para Delictividad y Operatividad).
 export type FuenteLamina = 'delictividad' | 'operatividad';
 const TEXTOS: Record<FuenteLamina, { consolidado: string; historico: string; total: string; mensual: string; top: string; columna: string; densidad: string }> = {
-  delictividad: { consolidado: 'CONSOLIDADO DELICTIVO', historico: 'Histórico del comportamiento delictivo', total: 'Total delitos', mensual: 'Comportamiento mensual de delitos', top: 'Top 10 delitos', columna: 'Delito', densidad: 'Densidad delictiva' },
+  delictividad: { consolidado: 'CONSOLIDADO DELICTIVO', historico: 'Histórico del comportamiento delictivo', total: 'Total delitos', mensual: 'Comportamiento mensual de delitos', top: 'Delitos', columna: 'Delito', densidad: 'Densidad delictiva' },
   operatividad: { consolidado: 'CONSOLIDADO OPERATIVO', historico: 'Histórico de la operatividad', total: 'Total resultados', mensual: 'Distribución mensual de resultados', top: 'Top 10 resultados operativos', columna: 'Resultado', densidad: 'Densidad operativa' },
 };
 
@@ -529,7 +529,10 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
   const historico = (nodo.historico ?? []).map((h) => ({ anio: String(h.anio), casos: h.casos, parcial: h.parcial, actual: h.anio === A }));
 
   const barrios = [...(nodo.barrios ?? [])].sort((x, y) => y.casos - x.casos).slice(0, topBarrios);
-  const top10 = [...nodo.delitos].sort((a, b) => b.fecha2026 - a.fecha2026).slice(0, 10);
+  // Delictividad: TODOS los delitos del dashboard (los 15); Operatividad: los 10 primeros resultados.
+  const top10 = [...nodo.delitos].sort((a, b) => b.fecha2026 - a.fecha2026 || b.fecha2025 - a.fecha2025).slice(0, fuente === 'operatividad' ? 10 : 15);
+  // Alto de fila para que quepan todos en el panel (398 px − título y encabezado).
+  const altoFilaTop = Math.min(25.5, Math.floor((388 - 82) / Math.max(1, top10.length) * 10) / 10);
   const subBase = subunidades(nodo, esGeneral);
   // Siempre de mayor a menor (casos del año actual al corte).
   const sub = { ...subBase, filas: [...subBase.filas].sort((x, y) => y.fecha2026 - x.fecha2026 || y.fecha2025 - x.fecha2025) };
@@ -573,7 +576,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
             )}
 
             {/* ── FILA 2 ─────────────────────────────────────────────── */}
-            <Panel x={14} y={232} w={573} h={270}>
+            <Panel x={14} y={232} w={573} h={228}>
               <TituloPanel
                 icono={BarChart3}
                 derecha={(
@@ -610,9 +613,9 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
               <div className="flex justify-center pb-1"><Leyenda items={[{ color: '#8fcf9a', texto: T.total }, { color: C.azul, texto: 'Tendencia anual', linea: true }]} /></div>
             </Panel>
 
-            <Panel x={1148} y={232} w={512} h={270}>
+            <Panel x={1148} y={232} w={512} h={228}>
               <TituloPanel icono={IconoLinea}>{T.mensual}</TituloPanel>
-              <div className="relative h-[130px] pr-2">
+              <div className="relative h-[86px] pr-2">
                 <div className="absolute right-4 top-0 z-[1] rounded bg-white/85 px-1"><Leyenda items={[{ color: C.azul, texto: String(P), linea: true }, { color: C.verdeVivo, texto: String(A), linea: true }]} /></div>
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={datosMes} margin={{ top: 24, right: 12, left: 2, bottom: 0 }}>
@@ -642,7 +645,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
               {(mesParcial || mesCorte < 11) && <p className="mt-0.5 px-3 text-[11px] leading-tight text-slate-500">{mesParcial ? `* ${MESES_LARGOS[mesCorte]} parcial (hasta el ${diaCorte}). ` : ''}{mesCorte < 11 ? '«—» = sin información consolidada aún.' : ''}</p>}
             </Panel>
 
-            <Panel x={1102} y={512} w={558} h={346}>
+            <Panel x={1102} y={470} w={558} h={388}>
               <TituloPanel
                 icono={MapPin}
                 derecha={(
@@ -663,7 +666,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
               <div className="relative min-h-0 flex-1">
                 {/* Mapa: ocupa la mayor parte del panel */}
                 <div className="absolute" style={{ left: 6, top: 2, width: 330, bottom: 6 }}>
-                  <MapaCobertura fuente={fuente} nodo={nodo} esGeneral={esGeneral} delitos={datos.delitosSeleccionados?.length ? datos.delitosSeleccionados : null} barrios={barriosFiltro} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={330 / 284} />
+                  <MapaCobertura fuente={fuente} nodo={nodo} esGeneral={esGeneral} delitos={datos.delitosSeleccionados?.length ? datos.delitosSeleccionados : null} barrios={barriosFiltro} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={330 / 326} />
                 </div>
                 <div className="absolute flex flex-col gap-1.5" style={{ left: 342, right: 8, top: 4 }}>
                   <div className="overflow-hidden rounded-[8px] border bg-white" style={{ borderColor: C.borde }}>
@@ -691,9 +694,9 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
             </Panel>
 
             {/* ── FILA 3 ─────────────────────────────────────────────── */}
-            <Panel x={12} y={512} w={574} h={346}>
+            <Panel x={12} y={470} w={574} h={388}>
               <TituloPanel icono={ShieldCheck}>{T.top} <span className="text-[17px] font-normal">(consolidado)</span></TituloPanel>
-              <table className="mx-4 mt-2 border-collapse text-[16.5px]" style={{ width: 'calc(100% - 32px)' }}>
+              <table className="mx-4 mt-1 border-collapse" style={{ width: 'calc(100% - 32px)', fontSize: altoFilaTop < 23 ? 15 : 16.5 }}>
                 <thead>
                   <tr className="text-left font-bold">
                     <th className="w-[26px] pb-1">#</th><th className="pb-1">{T.columna}</th>
@@ -703,7 +706,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
                 </thead>
                 <tbody>
                   {top10.map((d, i) => (
-                    <tr key={d.nombre} className="leading-[25.5px]">
+                    <tr key={d.nombre} style={{ lineHeight: `${altoFilaTop}px` }}>
                       <td>{i + 1}</td>
                       <td className="max-w-[230px] truncate pr-2" title={d.nombre}>{d.nombre}</td>
                       <td className="text-right font-bold">{formatNumero(d.total2025)}</td>
@@ -717,7 +720,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
               </table>
             </Panel>
 
-            <Panel x={597} y={512} w={494} h={346}>
+            <Panel x={597} y={470} w={494} h={388}>
               <TituloPanel icono={sub.filas.length ? Landmark : MapPin}>{sub.filas.length ? `${sub.titulo} (${esGeneral ? 'MEPOY – General' : tituloCorto})` : <>Barrios más afectados <span className="text-[17px] font-normal">({A})</span></>}</TituloPanel>
               {sub.filas.length === 0 ? (
                 (nodo.barrios ?? []).length === 0 ? (
@@ -818,7 +821,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
               )}
             </Panel>
 
-            <Panel x={598} y={232} w={540} h={270}>
+            <Panel x={598} y={232} w={540} h={228}>
               <TituloPanel icono={BarChart3} derecha={<Leyenda items={[{ color: C.gris2025, texto: String(P) }, { color: C.anioActual, texto: String(A) }]} />}>Comportamiento trimestral</TituloPanel>
               <div className="relative min-h-0 flex-1">
                 <div className="absolute grid grid-cols-4 text-center" style={{ left: 64, right: 12, top: 4 }}>
@@ -833,7 +836,7 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
                   ))}
                 </div>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={datosTrim} margin={{ top: 46, right: 12, left: 8, bottom: 0 }} barGap={4} barCategoryGap="20%">
+                  <BarChart data={datosTrim} margin={{ top: 40, right: 12, left: 8, bottom: 0 }} barGap={4} barCategoryGap="20%">
                     <CartesianGrid vertical={false} stroke="#edf0f1" />
                     <XAxis dataKey="nombre" axisLine={{ stroke: '#9aa3a8' }} tickLine={false} interval={0} height={36}
                       tick={({ x, y, payload }: { x?: number | string; y?: number | string; payload?: { value: string } }) => {
@@ -856,9 +859,9 @@ export const LaminaMicrogerencia = forwardRef<HTMLDivElement, {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <div className="mx-3 mb-2 mt-1 flex items-start gap-2 rounded-[10px] px-2.5 py-1.5" style={{ background: '#fbf3df', border: '1px solid #efe0b8' }}>
-                <span className="mt-0.5 flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full border-2" style={{ borderColor: '#b07a1e', color: '#b07a1e' }}><Info size={15} strokeWidth={2.6} /></span>
-                <p className="text-[11.5px] leading-[1.2]"><strong>Análisis trimestral:</strong> {analisisTrim}</p>
+              <div className="mx-3 mb-1.5 mt-0.5 flex items-start gap-2 rounded-[10px] px-2 py-1" style={{ background: '#fbf3df', border: '1px solid #efe0b8' }}>
+                <span className="mt-0.5 flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full border-2" style={{ borderColor: '#b07a1e', color: '#b07a1e' }}><Info size={12} strokeWidth={2.6} /></span>
+                <p className="text-[10.5px] leading-[1.15]" style={{ display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={analisisTrim}><strong>Análisis trimestral:</strong> {analisisTrim}</p>
               </div>
             </Panel>
 
