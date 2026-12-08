@@ -573,15 +573,6 @@ function PasoFuentes({ e, despachar, delitos, anios }: PropsPaso & { delitos: st
       </div>
 
       {e.fuentes.includes('diaadia') && <div className="mt-3"><SelectorDiaADia e={e} despachar={despachar} anios={anios} /></div>}
-      {e.fuentes.includes('mapaseguridad') && (
-        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border-2 border-slate-200 p-3" data-opcion-analisis-mapa>
-          <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[#0f5f57]" checked={e.analisisMapa} onChange={(ev) => despachar({ tipo: 'analisisMapa', valor: ev.target.checked })} />
-          <span>
-            <span className="block text-[14px] font-bold text-[#10233f]">Mapa de Seguridad: análisis descriptivo general</span>
-            <span className="block text-[12px] text-slate-500">El sistema redacta, con las cifras de la lámina, el resumen de los delitos (variación, mayor aporte, incrementos, reducciones, proyección y barrios). Va abajo a la derecha.</span>
-          </span>
-        </label>
-      )}
 
       <section className="mt-4 rounded-xl border-2 border-slate-200 p-3" data-seccion-delitos>
         <div className="mb-2 flex flex-wrap items-center gap-2">

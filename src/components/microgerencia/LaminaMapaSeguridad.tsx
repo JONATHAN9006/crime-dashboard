@@ -415,10 +415,10 @@ const CY = 414;
 const R_ANILLO = 200; // anillo gris exterior
 const R_MAPA = 183; // círculo del mapa
 const ALTO_TARJETA = 54;
-const ANCHO_IZQ = 312;
-const ANCHO_DER = 298;
-const X_IZQ = 14;
-const X_DER = 778;
+const ANCHO_IZQ = 328;
+const ANCHO_DER = 314;
+const X_IZQ = 10;
+const X_DER = 772;
 const Y_IZQ = (i: number) => 198 + i * 61;
 const Y_DER = (i: number) => 198 + i * 54;
 const X_TABLAS = 1096;
@@ -433,30 +433,52 @@ const VERDE = '#2e8b57';
 
 const ruta = (n: string) => `/assets/mapa-seguridad/${n}.png`;
 
+/** Nombre de la tarjeta en mayúsculas y en dos renglones, como la hoja institucional. */
+const NOMBRE_TARJETA: Record<string, string[]> = {
+  'Hurto Personas': ['HURTO A', 'PERSONAS'], 'Hurto Motos': ['HURTO', 'A MOTOS'], 'Hurto Residencias': ['HURTO', 'A RESIDENCIAS'],
+  'Hurto Automotores': ['HURTO', 'A AUTOMOTORES'], 'Hurto Comercio': ['HURTO', 'A COMERCIO'], 'Hurto Semovientes': ['HURTO', 'A SEMOVIENTES'],
+  'Hurto Piratería': ['HURTO', 'A PIRATERÍA'], 'V. Intrafamiliar': ['VIOLENCIA', 'INTRAFAMILIAR'], 'Lesiones Personales': ['LESIONES', 'PERSONALES'],
+  Homicidios: ['HOMICIDIOS'], 'Delitos Sexuales': ['DELITOS', 'SEXUALES'], 'Extorsión': ['EXTORSIÓN'], Terrorismo: ['TERRORISMO'],
+  'Secuestro Simple': ['SECUESTRO', 'SIMPLE'], 'Secuestro Extorsivo': ['SECUESTRO', 'EXTORSIVO'],
+};
+const VERDE_BAJA = '#2e9a3e';
+
 function Tarjeta({ d, x, y, ancho, lado, dif, aporte, anterior, actual, P, A }: { d: DelitoMapa; x: number; y: number; ancho: number; lado: 'izq' | 'der'; dif: number; aporte: number; anterior: number; actual: number; P: number; A: number }) {
+  // Círculos como estaban: verde a la izquierda (patrimonio) y gris a la derecha (vida).
   const fondoIcono = lado === 'izq' ? 'radial-gradient(circle at 35% 30%, #8fca4e, #5a9a2c 60%, #3f7a1c)' : 'radial-gradient(circle at 35% 30%, #a3aec0, #6f7d95 60%, #4f5c73)';
   const ic = ALTO_TARJETA + 2;
+  const renglones = NOMBRE_TARJETA[d.nombre] ?? [d.nombre.toUpperCase()];
+  const largo = Math.max(...renglones.map((r) => r.length));
+  const fsNombre = (largo > 12 ? 13 : largo > 9 ? 14.5 : 16) - (ancho < 320 ? 1.5 : 0);
+  const Valor = ({ anio, n }: { anio: number; n: number }) => (
+    <div className="flex w-[50px] flex-col items-center gap-[3px]">
+      <span className="rounded-[6px] px-[7px] py-[1px] text-[10px] font-extrabold leading-[1.15] text-white" style={{ background: 'linear-gradient(180deg,#1f4a8f,#0b2556)', boxShadow: '0 1px 2px rgba(0,0,0,.35)' }}>{anio}</span>
+      <span className="text-[18px] font-extrabold leading-none tabular-nums" style={{ color: '#111827' }}>{formatNumero(n)}</span>
+    </div>
+  );
   return (
     <div className="absolute" style={{ left: x, top: y, width: ancho, height: ALTO_TARJETA }} data-tarjeta-delito={d.nombre}>
-      <div className="absolute inset-0 rounded-[14px] bg-white" style={{ border: `2.5px solid ${MARINO}`, boxShadow: '0 2px 6px rgba(15,30,60,0.18)', left: 28 }} />
+      <div className="absolute inset-y-0 right-0 rounded-[14px] bg-white" style={{ left: 28, border: `2.5px solid ${MARINO}`, boxShadow: '0 2px 6px rgba(15,30,60,0.18)' }} />
       <span className="absolute flex items-center justify-center rounded-full" style={{ left: 0, top: (ALTO_TARJETA - ic) / 2, width: ic, height: ic, background: fondoIcono, border: '2.5px solid #1b1b1b', boxShadow: '0 2px 5px rgba(0,0,0,0.3)' }}>
         <img src={ruta(d.icono)} alt="" className="max-h-[36px] max-w-[40px] object-contain" draggable={false} />
       </span>
-      <p className="absolute whitespace-nowrap font-bold leading-[1.05]" style={{ left: ic + 8, top: 4, fontSize: d.nombre.length > 17 ? 14 : 15.5, color: '#111' }}>{d.nombre}</p>
-      {/* {P} a la izquierda y {A} a la derecha de la raya, ambos a la fecha de corte */}
-      <div className="absolute text-right" style={{ left: ic + 4, top: 21, width: 62 }} data-valor-anterior>
-        <p className="text-[9.5px] font-bold leading-none text-slate-500">{P}</p>
-        <p className="mt-[2px] text-[17px] font-extrabold leading-none" style={{ color: '#5f656b' }}>{formatNumero(anterior)}</p>
-      </div>
-      <span className="absolute" style={{ left: ic + 73, top: 23, width: 2, height: 26, background: '#111' }} />
-      <div className="absolute" style={{ left: ic + 81, top: 21, width: 64 }} data-valor-actual>
-        <p className="text-[9.5px] font-bold leading-none" style={{ color: '#3f7a1c' }}>{A}</p>
-        <p className="mt-[2px] text-[17px] font-extrabold leading-none" style={{ color: MARINO }}>{formatNumero(actual)}</p>
-      </div>
-      <div className="absolute text-right" style={{ right: 9, top: 4, width: 74 }}>
-        <p className="font-extrabold leading-none" style={{ fontSize: 19, color: dif > 0 ? ROJO : GRIS_BAJA }}>{dif > 0 ? `+${formatNumero(dif)}` : formatNumero(dif)}</p>
-        <p className="mt-[2px] text-[10.5px] font-semibold leading-none" style={{ color: TEAL }}>Aporte</p>
-        <p className="mt-[1px] text-[12.5px] font-bold leading-none" style={{ color: TEAL }}>{formatDecimal(aporte, 1)} %</p>
+      <div className="absolute inset-y-0 flex items-center" style={{ left: ic + 4, right: 8 }}>
+        <div className="min-w-0 flex-1 text-center font-extrabold leading-[1.08]" style={{ fontSize: fsNombre, color: '#0b2556', letterSpacing: '-0.2px' }}>
+          {renglones.map((r) => <p key={r} className="whitespace-nowrap">{r}</p>)}
+        </div>
+        <span className="mx-1 h-[38px] w-[1.5px] shrink-0 bg-[#102D54]/70" />
+        <div className="flex shrink-0 items-center" data-valor-anterior>
+          <Valor anio={P} n={anterior} />
+        </div>
+        <div className="flex shrink-0 items-center" data-valor-actual>
+          <Valor anio={A} n={actual} />
+        </div>
+        <span className="mx-1 h-[38px] w-[1.5px] shrink-0 bg-[#102D54]/70" />
+        <div className="w-[52px] shrink-0 text-center leading-none">
+          <p className="font-extrabold" style={{ fontSize: 18, color: dif > 0 ? ROJO : VERDE_BAJA }}>{dif > 0 ? `+${formatNumero(dif)}` : formatNumero(dif)}</p>
+          <p className="mt-[2px] text-[10.5px] font-bold" style={{ color: VERDE_BAJA }}>Aporte</p>
+          <p className="mt-[1px] text-[11.5px] font-extrabold" style={{ color: VERDE_BAJA }}>{formatDecimal(aporte, 1)} %</p>
+        </div>
       </div>
     </div>
   );
