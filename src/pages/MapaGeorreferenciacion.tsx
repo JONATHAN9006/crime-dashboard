@@ -26,7 +26,7 @@ import {
   IconoCaja, TarjetaTerritorial,
   SelectorColorRapido, ControlTamanoPuntos,
 } from '../components/mapa/PanelesMapa';
-import { FlechasBarrios, posicionesEfectivasRotulo, type EstiloFlecha, type PosicionesRotulo } from '../components/mapa/FlechasBarrios';
+import { FlechasBarrios, guardarPosicionesRotulo, leerPosicionesRotuloGuardadas, posicionesEfectivasRotulo, type EstiloFlecha, type PosicionesRotulo } from '../components/mapa/FlechasBarrios';
 import { calcularTopBarrios, normalizarNombre, esBarrioReal } from '../utils/barriosAfectados';
 import { puntoEnFeatureGeoJSON } from '../utils/puntoEnPoligono';
 import { exportarPoligonoAislado, generarDataUrlPoligonoAislado, type PuntoMarcadoExport } from '../utils/exportarPoligonoMapa';
@@ -1829,7 +1829,9 @@ function MapaGeorreferenciacionContenido() {
   // Dónde dejó el usuario cada rótulo (arrastrándolo), por barrio. Se
   // conserva al cambiar de filtro: si el barrio vuelve a salir, su rótulo
   // aparece donde se había dejado.
-  const [posicionesRotulo, setPosicionesRotulo] = useState<PosicionesRotulo>({});
+  const [posicionesRotulo, setPosicionesRotulo] = useState<PosicionesRotulo>(() => leerPosicionesRotuloGuardadas());
+  // Se guardan para que el Mapa de Seguridad del Territorio use las mismas ubicaciones.
+  useEffect(() => { guardarPosicionesRotulo(posicionesRotulo); }, [posicionesRotulo]);
   // Para las descargas: las flechas con la posición de rótulo que se VE en
   // pantalla en este momento (arrastrada o automática), para que la imagen
   // salga igual a lo que se acomodó.

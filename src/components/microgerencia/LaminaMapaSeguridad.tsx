@@ -1,5 +1,7 @@
 import { Fragment, forwardRef, useEffect, useMemo, useState } from 'react';
 import { generarPiezaPopayanSeguridad } from '../../data/microgerenciaMapas';
+import { leerPosicionesRotuloGuardadas } from '../mapa/FlechasBarrios';
+import { normalizarNombre } from '../../utils/barriosAfectados';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
 import { esValorValido } from '../../data/microgerenciaDelito';
@@ -195,11 +197,17 @@ function MapaSeguridadGeneral({ datos, delitos }: { datos: DatosMicrogerencia; d
   // Top 5 de Popayán: el MISMO ranking del recuadro «Top 5 barrios por municipio».
   const top5 = useMemo(() => rankingBarrios(datos, esPopayan, 5), [datos]);
   const [pieza, setPieza] = useState<{ img?: string; listo: boolean }>({ listo: false });
-  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}|${top5.map((b) => `${b.nombre}:${b.casos}`).join(',')}`;
+  // Rótulos donde el usuario los dejó en «Mapa / Georreferenciación» (si los movió).
+  const guardadas = leerPosicionesRotuloGuardadas();
+  const posDe = (nombre: string) => guardadas[normalizarNombre(nombre)] ?? guardadas[normalizarNombre(nombreCorto(nombre))];
+  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}|${top5.map((b) => `${b.nombre}:${b.casos}:${JSON.stringify(posDe(b.nombre) ?? '')}`).join(',')}`;
   useEffect(() => {
     let vivo = true;
     setPieza({ listo: false });
-    const flechas = top5.filter((b) => b.lat != null && b.lon != null).map((b, i) => ({ rango: i + 1, barrio: nombreCorto(b.nombre), casos: b.casos, lat: b.lat as number, lon: b.lon as number }));
+    const flechas = top5.filter((b) => b.lat != null && b.lon != null).map((b, i) => {
+      const p = posDe(b.nombre);
+      return { rango: i + 1, barrio: nombreCorto(b.nombre), casos: b.casos, lat: b.lat as number, lon: b.lon as number, ...(p ? { rotuloLat: p.lat, rotuloLon: p.lon } : {}) };
+    });
     generarPiezaPopayanSeguridad(delitos.length ? delitos : null, datos.actualInicio, datos.actualFin, flechas, CAJA_POPAYAN.w / CAJA_POPAYAN.h)
       .then((img) => { if (vivo) setPieza({ img, listo: true }); })
       .catch(() => { if (vivo) setPieza({ listo: true }); });

@@ -22,6 +22,19 @@ export function claveRotulo(f: { barrio: string }): string {
 }
 
 /**
+ * Las posiciones de rótulo que el usuario deja en «Mapa / Georreferenciación»
+ * (Delitos) se guardan en el navegador para que otras salidas — p. ej. el
+ * Mapa de Seguridad del Territorio — ubiquen cada rótulo en el mismo sitio.
+ */
+const CLAVE_POSICIONES = 'mepoy-posiciones-rotulo-delitos';
+export function leerPosicionesRotuloGuardadas(): PosicionesRotulo {
+  try { const v = JSON.parse(localStorage.getItem(CLAVE_POSICIONES) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+export function guardarPosicionesRotulo(p: PosicionesRotulo): void {
+  try { localStorage.setItem(CLAVE_POSICIONES, JSON.stringify(p)); } catch { /* sin almacenamiento: quedan en memoria */ }
+}
+
+/**
  * Posición del rótulo de cada flecha: la que el usuario dejó al arrastrar,
  * o la automática calculada con el zoom/encuadre ACTUAL del mapa. Se usa
  * igual en pantalla y al descargar, para que ambas coincidan.
