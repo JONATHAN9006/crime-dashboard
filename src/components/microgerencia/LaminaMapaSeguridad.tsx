@@ -1,5 +1,5 @@
-import { Fragment, forwardRef, useMemo } from 'react';
-import { calcularTopBarrios } from '../../utils/barriosAfectados';
+import { Fragment, forwardRef, useEffect, useMemo, useState } from 'react';
+import { generarPiezaPopayanSeguridad } from '../../data/microgerenciaMapas';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
 import { esValorValido } from '../../data/microgerenciaDelito';
@@ -184,34 +184,45 @@ const RANURAS: { x: number; y: number; anclaje: 'start' | 'middle' | 'end'; ang:
   { x: 330, y: 300, anclaje: 'start', ang: -10 },
 ];
 
-/** Nombres que se muestran distinto en el mapa general (a pedido): Bello Horizonte → Ciudad Jardín, Lomas de Granada → Villa Paula. */
-const RENOMBRE_MAPA: Record<string, string> = {
-  'BELLO HORIZONTE': 'Ciudad Jardín', 'B HORIZONTE': 'Ciudad Jardín',
-  'LOMAS DE GRANADA': 'Villa Paula', 'L DE GRANADA': 'Villa Paula',
-};
 
 interface Mancha { nombre: string; x: number; y: number; casos: number; rango: number }
 interface Rotulo { nombre: string; px: number; py: number; lx: number; ly: number; anclaje: 'start' | 'middle' | 'end' }
 
-function MapaSeguridadGeneral({ datos }: { datos: DatosMicrogerencia }) {
+/** Dónde está Popayán en la base institucional (px de 690): ahí va la pieza vectorial. */
+const CAJA_POPAYAN = { x: 62, y: 42, w: 458, h: 400 };
+
+function MapaSeguridadGeneral({ datos, delitos }: { datos: DatosMicrogerencia; delitos: string[] }) {
+  // Top 5 de Popayán: el MISMO ranking del recuadro «Top 5 barrios por municipio».
+  const top5 = useMemo(() => rankingBarrios(datos, esPopayan, 5), [datos]);
+  const [pieza, setPieza] = useState<{ img?: string; listo: boolean }>({ listo: false });
+  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}|${top5.map((b) => `${b.nombre}:${b.casos}`).join(',')}`;
+  useEffect(() => {
+    let vivo = true;
+    setPieza({ listo: false });
+    const flechas = top5.filter((b) => b.lat != null && b.lon != null).map((b, i) => ({ rango: i + 1, barrio: nombreCorto(b.nombre), casos: b.casos, lat: b.lat as number, lon: b.lon as number }));
+    generarPiezaPopayanSeguridad(delitos.length ? delitos : null, datos.actualInicio, datos.actualFin, flechas, CAJA_POPAYAN.w / CAJA_POPAYAN.h)
+      .then((img) => { if (vivo) setPieza({ img, listo: true }); })
+      .catch(() => { if (vivo) setPieza({ listo: true }); });
+    return () => { vivo = false; };
+  }, [clave]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const { manchas, rotulos } = useMemo(() => {
     const reg = datos.registros;
     const todos = (reg?.completo ?? []).concat(reg?.anterior ?? [], reg?.actual ?? []) as unknown as Rec[];
     const proy = proyeccion(todos);
-    const urbanos = (reg?.actual ?? []).filter((r) => indiceDelitoMapa(r.delito) >= 0 && (r.estacion === 'E-Norte' || r.estacion === 'E-Sur'));
-    const top = calcularTopBarrios(urbanos as any, 12);
+    const top = rankingBarrios(datos, esPopayan, 12).filter((b) => b.lat != null && b.lon != null);
     const manchas: Mancha[] = top.map((f, i) => {
-      const k0 = normB(f.barrio);
-      const nombre = RENOMBRE_MAPA[k0] ?? nombreCorto(f.barrio);
-      const k = RENOMBRE_MAPA[k0] ? normB(nombre) : k0;
+      const nombre = nombreCorto(f.nombre);
+      const k = normB(f.nombre);
       const ancla = ANCLAS.find((x) => k === x.barrio || k.startsWith(`${x.barrio} `));
-      const p = ancla ?? proy(f.lat, f.lon);
+      const p = ancla ?? proy(f.lat as number, f.lon as number);
       return { nombre, casos: f.casos, rango: i + 1, x: Math.min(NUCLEO.x1, Math.max(NUCLEO.x0, p.x)), y: Math.min(NUCLEO.y1, Math.max(NUCLEO.y0, p.y)) };
     });
-    // Los 6 primeros llevan flecha y nombre; cada uno a la ranura libre más cercana a su dirección.
+    // Los 5 primeros (los del recuadro) llevan flecha y nombre.
     const cx = 252, cy = 322;
     const libres = [...RANURAS];
-    const rotulos: Rotulo[] = manchas.slice(0, 6).map((m) => {
+    const nombresTop = new Set(top5.map((b) => normB(b.nombre)));
+    const rotulos: Rotulo[] = manchas.filter((m, i) => nombresTop.has(normB(top[i].nombre))).slice(0, 5).map((m) => {
       const ang = (Math.atan2(m.y - cy, m.x - cx) * 180) / Math.PI;
       let mejor = 0, dmin = 999;
       libres.forEach((r, i) => { const d = Math.abs(((ang - r.ang + 540) % 360) - 180); if (d < dmin) { dmin = d; mejor = i; } });
@@ -219,7 +230,18 @@ function MapaSeguridadGeneral({ datos }: { datos: DatosMicrogerencia }) {
       return { nombre: m.nombre, px: m.x, py: m.y, lx: r.x, ly: r.y, anclaje: r.anclaje };
     });
     return { manchas, rotulos };
-  }, [datos]);
+  }, [datos, top5]);
+
+  // Con las capas cargadas: municipios de la base + Popayán vectorial (nítido).
+  if (pieza.img) {
+    const pc = (v: number) => `${(v / BASE) * 100}%`;
+    return (
+      <div className="absolute inset-0" data-mapa-seguridad-general data-popayan-vectorial>
+        <img src="/assets/mapa-seguridad/mepoy-municipios.png" alt="Mapa MEPOY" className="absolute inset-0 h-full w-full" draggable={false} />
+        <img src={pieza.img} alt="Popayán" className="absolute object-contain" style={{ left: pc(CAJA_POPAYAN.x), top: pc(CAJA_POPAYAN.y), width: pc(CAJA_POPAYAN.w), height: pc(CAJA_POPAYAN.h) }} draggable={false} />
+      </div>
+    );
+  }
 
   const maxCasos = Math.max(1, ...manchas.map((m) => m.casos));
   return (
@@ -302,6 +324,48 @@ export function tablasUnidadesMapa(datos: DatosMicrogerencia, nodo: NodoMicroger
   return [{ titulo: porCai ? 'COMPORTAMIENTO DELICTIVO POR CAI' : 'COMPORTAMIENTO DELICTIVO POR ZONA DE ATENCIÓN', filas, totalEtiqueta: `Total ${nombreCorto(nodo.nombre)}`, total: contarUnidad(reg, nodo) }];
 }
 
+/**
+ * Ranking de barrios (15 delitos, {A} a la fecha) — ÚNICA fuente para el mapa y
+ * los recuadros «Top barrios», así siempre muestran lo mismo. Agrupa el nombre
+ * sin tildes ni mayúsculas y ubica cada barrio en la mediana de sus coordenadas.
+ */
+export function rankingBarrios(datos: DatosMicrogerencia, pred: (r: CrimeRecord) => boolean, n: number): { nombre: string; casos: number; lat: number | null; lon: number | null }[] {
+  const reg = datos.registros;
+  if (!reg) return [];
+  const g = new Map<string, { nombre: string; casos: number; la: number[]; lo: number[] }>();
+  for (const r of reg.actual as CrimeRecord[]) {
+    if (indiceDelitoMapa(r.delito) < 0 || !pred(r) || !esValorValido(r.barrioHecho)) continue;
+    const nombre = String(r.barrioHecho).trim();
+    const k = normB(nombre);
+    if (!k) continue;
+    const x = g.get(k) ?? { nombre, casos: 0, la: [], lo: [] };
+    x.casos++;
+    if (typeof r.lat === 'number' && typeof r.lon === 'number' && isFinite(r.lat) && isFinite(r.lon)) { x.la.push(r.lat); x.lo.push(r.lon); }
+    g.set(k, x);
+  }
+  return [...g.values()]
+    .sort((a, b) => b.casos - a.casos || a.nombre.localeCompare(b.nombre, 'es'))
+    .slice(0, n)
+    .map((x) => ({ nombre: x.nombre, casos: x.casos, lat: x.la.length ? mediana(x.la) : null, lon: x.lo.length ? mediana(x.lo) : null }));
+}
+const ESTACIONES_POPAYAN = ['E-Norte', 'E-Sur'];
+const esPopayan = (r: CrimeRecord) => ESTACIONES_POPAYAN.includes(r.estacion);
+
+/** Top 10 de zonas de atención (15 delitos, {A} a la fecha) de una unidad. */
+export function topZonasMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerencia): { nombre: string; casos: number }[] {
+  const reg = datos.registros;
+  if (!reg) return [];
+  const pred = predicadoDeNodo(nodo);
+  const m = new Map<string, number>();
+  for (const r of reg.actual as CrimeRecord[]) {
+    if (indiceDelitoMapa(r.delito) < 0 || !pred(r) || !esValorValido(r.cuadrante)) continue;
+    const z = String(r.cuadrante).trim();
+    if (/NO REPORTAD|PENDIENTE/i.test(z)) continue;
+    m.set(z, (m.get(z) ?? 0) + 1);
+  }
+  return [...m].map(([nombre, casos]) => ({ nombre, casos })).sort((a, b) => b.casos - a.casos || a.nombre.localeCompare(b.nombre, 'es')).slice(0, 10);
+}
+
 /** Municipios de la MEPOY por estación (Coconuco atiende también Puracé). */
 const MUNICIPIOS: { nombre: string; estaciones: string[]; color: string; icono: string }[] = [
   { nombre: 'POPAYÁN', estaciones: ['E-Norte', 'E-Sur'], color: '#0f7a3c', icono: '★' },
@@ -314,19 +378,9 @@ const MUNICIPIOS: { nombre: string; estaciones: string[]; color: string; icono: 
  * en una estación / CAI, los de esa unidad.
  */
 export function topBarriosMapa(datos: DatosMicrogerencia, nodo: NodoMicrogerencia, esGeneral: boolean): { nombre: string; color: string; icono: string; barrios: { nombre: string; casos: number }[] }[] {
-  const reg = datos.registros;
-  if (!reg) return [];
-  const top = (pred: (r: CrimeRecord) => boolean, n = 5) => {
-    const m = new Map<string, number>();
-    for (const r of reg.actual as CrimeRecord[]) {
-      if (indiceDelitoMapa(r.delito) < 0 || !pred(r) || !esValorValido(r.barrioHecho)) continue;
-      const b = r.barrioHecho as string;
-      m.set(b, (m.get(b) ?? 0) + 1);
-    }
-    return [...m].map(([nombre, casos]) => ({ nombre, casos })).sort((a, b) => b.casos - a.casos || a.nombre.localeCompare(b.nombre, 'es')).slice(0, n);
-  };
-  if (esGeneral) return MUNICIPIOS.map((mu) => ({ nombre: mu.nombre, color: mu.color, icono: mu.icono, barrios: top((r) => mu.estaciones.includes(r.estacion)) }));
-  return [{ nombre: nombreCorto(nodo.nombre).toUpperCase(), color: '#0f7a3c', icono: '★', barrios: top(predicadoDeNodo(nodo), 10) }];
+  if (!datos.registros) return [];
+  if (esGeneral) return MUNICIPIOS.map((mu) => ({ nombre: mu.nombre, color: mu.color, icono: mu.icono, barrios: rankingBarrios(datos, (r) => mu.estaciones.includes(r.estacion), 5) }));
+  return [{ nombre: nombreCorto(nodo.nombre).toUpperCase(), color: '#0f7a3c', icono: '★', barrios: rankingBarrios(datos, predicadoDeNodo(nodo), 10) }];
 }
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -422,8 +476,8 @@ const textoPct = (a: number, b: number) => { if (a <= 0) return 'Sin base'; cons
 /** Cuadro «Comportamiento delictivo por …» con el estilo de la hoja institucional. */
 function TablaUnidades({ titulo, filas, totalEtiqueta, total, P, A, top, alto }: { titulo: string; filas: FilaUnidadMapa[]; totalEtiqueta: string; total: TotalUnidadMapa; P: number; A: number; top: number; alto: number }) {
   const encab = 32, cab = 26, pie = 28;
-  const altoFila = Math.max(14, Math.min(26, (alto - encab - cab - pie - 12) / Math.max(1, filas.length)));
-  const fs = altoFila >= 23 ? 14.5 : altoFila >= 18 ? 13 : 11.5;
+  const altoFila = Math.max(14, Math.min(40, (alto - encab - cab - pie - 12) / Math.max(1, filas.length)));
+  const fs = altoFila >= 30 ? 16 : altoFila >= 23 ? 14.5 : altoFila >= 18 ? 13 : 11.5;
   const dTot = total.actual - total.anterior;
   const cols = 'grid-cols-[1fr_72px_66px_66px_70px_72px]';
   return (
@@ -512,6 +566,7 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
     const delitosMapa = useMemo(() => delitosMapaEnDatos(datos), [datos]);
     const tablas = useMemo(() => tablasUnidadesMapa(datos, nodo, esGeneral), [datos, nodo, esGeneral]);
     const topBarrios = useMemo(() => topBarriosMapa(datos, nodo, esGeneral), [datos, nodo, esGeneral]);
+    const topZonas = useMemo(() => (esGeneral ? [] : topZonasMapa(datos, nodo)), [datos, nodo, esGeneral]);
     const matriz = useMemo(() => matrizDiaHora(datos, nodo, esGeneral), [datos, nodo, esGeneral]);
     const { anioActual: A, anioAnterior: P } = datos;
     const corte = datos.fechaCorte ?? datos.actualFin;
@@ -549,12 +604,17 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
         cajas = [{ top: yTablas, alto: a1 }, { top: yTablas + a1 + 7, alto: disp - a1 - 7 }];
       } else cajas = [{ top: yTablas, alto: disp }];
     } else {
-      // Estación / CAI: su cuadro arriba y, justo debajo, el Top 10 de barrios con el resto del alto.
-      const a = Math.min(882 - 8 - 200 - 8 - yTablas, Math.max(200, altoMin(tablas[0]?.filas.length ?? 0) + 40));
-      cajas = [{ top: yTablas, alto: a }];
-      yBarrios = tablas.length ? yTablas + a + 8 : yTablas;
+      // Estación / CAI: su cuadro arriba y, debajo, Top 10 barrios y Top 10 zonas lado a lado
+      // (hasta la altura del mapa); abajo queda la franja ancha para el análisis.
+      const ALTO_TOPS = 292;
+      yBarrios = tablas.length ? Y_ABAJO - 8 - ALTO_TOPS : yTablas;
+      cajas = [{ top: yTablas, alto: yBarrios - 8 - yTablas }];
     }
-    const altoBarrios = 882 - 8 - yBarrios;
+    const conZonas = !esGeneral && topZonas.length > 0;
+    const altoBarrios = esGeneral ? 882 - 8 - yBarrios : Y_ABAJO - 8 - yBarrios;
+    const anchoMitad = Math.floor((ANCHO_TABLAS - 8) / 2);
+    const anchoBarrios = conZonas ? anchoMitad : ANCHO_TABLAS;
+    const xZonas = X_TABLAS + anchoMitad + 8;
 
     return (
       <div ref={ref} data-informe-microgerencia data-lamina-mapa-seguridad className="relative overflow-hidden" style={{ width: ANCHO, height: ALTO, background: '#ffffff', fontFamily: FUENTE, color: C.texto }}>
@@ -611,7 +671,7 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
         <div className="absolute overflow-hidden rounded-full bg-white" style={{ left: CX - R_MAPA, top: CY - R_MAPA, width: R_MAPA * 2, height: R_MAPA * 2 }} data-mapa-circulo>
           {esGeneral ? (
             // MEPOY General: Popayán, Puracé, Coconuco, Timbío y Sotará por separado, como la hoja institucional.
-            <MapaSeguridadGeneral datos={datos} />
+            <MapaSeguridadGeneral datos={datos} delitos={delitosMapa} />
           ) : (
             // Estación / CAI / zona: el mapa de esa unidad (transparente).
             <div className="absolute" style={{ left: 30, top: 44, width: R_MAPA * 2 - 60, height: R_MAPA * 2 - 72 }}>
@@ -619,7 +679,7 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
             </div>
           )}
           {!esGeneral && <p className="absolute left-0 w-full text-center text-[20px] font-extrabold" style={{ top: 16, color: VERDE }}>{nombreMapa}</p>}
-          {!esGeneral && <img src={ruta('rosa-vientos')} alt="" className="absolute" style={{ left: 104, bottom: 30, width: 48 }} draggable={false} />}
+          {!esGeneral && <img src={ruta('rosa-vientos')} alt="" className="absolute" style={{ right: 50, bottom: 40, width: 44 }} draggable={false} />}
         </div>
 
         {/* ── Anillos y conectores punteados ───────────────────────────── */}
@@ -651,17 +711,17 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
 
         {/* ── Top 5 de barrios por municipio (abajo a la derecha) ───────── */}
         {topBarrios.length > 0 && (
-          <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left: X_TABLAS, top: yBarrios, width: ANCHO_TABLAS, height: altoBarrios, border: `2px solid ${MARINO}` }} data-top-barrios>
+          <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left: X_TABLAS, top: yBarrios, width: anchoBarrios, height: altoBarrios, border: `2px solid ${MARINO}` }} data-top-barrios>
             <div className="flex items-center gap-2 px-3 text-white" style={{ height: 32, background: 'linear-gradient(90deg, #081A36, #102D54)' }}>
               <span className="grid h-[22px] w-[26px] place-items-center rounded-md bg-white"><IconoEdificio size={17} /></span>
-              <p className="whitespace-nowrap text-[16px] font-extrabold tracking-wide">{esGeneral ? 'TOP 5 BARRIOS POR MUNICIPIO' : 'TOP 10 BARRIOS'}</p>
-              <p className="whitespace-nowrap text-[12px] font-semibold text-sky-100/90">(15 delitos de impacto · {A})</p>
+              <p className={`whitespace-nowrap font-extrabold tracking-wide ${esGeneral ? 'text-[16px]' : 'text-[15px]'}`}>{esGeneral ? 'TOP 5 BARRIOS POR MUNICIPIO' : 'TOP 10 BARRIOS'}</p>
+              {(esGeneral || !conZonas) && <p className="whitespace-nowrap text-[12px] font-semibold text-sky-100/90">(15 delitos de impacto · {A})</p>}
             </div>
-            <div className={`grid gap-2 p-2 ${topBarrios.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <div className={esGeneral ? `grid gap-2 p-2 ${topBarrios.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}` : 'flex flex-col p-2'} style={esGeneral ? undefined : { height: altoBarrios - 36 }}>
               {topBarrios.map((m) => (
-                <div key={m.nombre} className="overflow-hidden rounded-[10px] border-2" style={{ borderColor: m.color }} data-barrios-municipio={m.nombre}>
+                <div key={m.nombre} className={`overflow-hidden rounded-[10px] border-2 ${esGeneral ? '' : 'flex flex-1 flex-col'}`} style={{ borderColor: m.color }} data-barrios-municipio={m.nombre}>
                   <p className="flex items-center gap-1.5 px-2 py-[3px] text-[14px] font-extrabold text-white" style={{ background: m.color }}><span className="text-[12px]">{m.icono}</span>{m.nombre}</p>
-                  <ol className={`px-2 py-1 leading-[1.28] ${esGeneral ? 'text-[12.5px]' : 'grid grid-flow-col grid-cols-2 grid-rows-5 gap-x-5 gap-y-[3px] text-[14px]'}`}>
+                  <ol className={`px-2 py-1 leading-[1.28] ${esGeneral ? 'text-[12.5px]' : 'flex flex-1 flex-col justify-around text-[14px]'}`}>
                     {m.barrios.length === 0 && <li className="text-slate-400">Sin registros con barrio</li>}
                     {m.barrios.map((b, i) => (
                       <li key={b.nombre} className="flex items-center gap-1.5">
@@ -677,17 +737,41 @@ export const LaminaMapaSeguridad = forwardRef<HTMLDivElement, { datos: DatosMicr
           </div>
         )}
 
+        {/* ── Top 10 zonas de atención (estación / CAI) ─────────────────── */}
+        {conZonas && (
+          <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left: xZonas, top: yBarrios, width: anchoMitad, height: altoBarrios, border: `2px solid ${MARINO}` }} data-top-zonas>
+            <div className="flex items-center gap-2 px-3 text-white" style={{ height: 32, background: 'linear-gradient(90deg, #081A36, #102D54)' }}>
+              <span className="grid h-[22px] w-[26px] place-items-center rounded-md bg-white"><IconoEdificio size={17} /></span>
+              <p className="whitespace-nowrap text-[15px] font-extrabold tracking-wide">TOP 10 ZONAS DE ATENCIÓN</p>
+            </div>
+            <div className="flex flex-col p-2" style={{ height: altoBarrios - 36 }}>
+              <div className="flex flex-1 flex-col overflow-hidden rounded-[10px] border-2" style={{ borderColor: '#087BEE' }}>
+                <p className="flex items-center gap-1.5 px-2 py-[3px] text-[14px] font-extrabold text-white" style={{ background: '#087BEE' }}><span className="text-[12px]">◆</span>{nombreCorto(nodo.nombre).toUpperCase()}</p>
+                <ol className="flex flex-1 flex-col justify-around px-2 py-1 text-[14px] leading-[1.28]">
+                  {topZonas.map((z, i) => (
+                    <li key={z.nombre} className="flex items-center gap-1.5">
+                      <span className="w-[22px] font-bold text-slate-500">{i + 1}.</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold" style={{ color: '#102D54' }}>{nombreCorto(z.nombre)}</span>
+                      <span className="font-extrabold tabular-nums" style={{ color: '#102D54' }}>{formatNumero(z.casos)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ── Matriz de calor por día y hora (abajo a la izquierda) ─────── */}
         <MatrizCalor celdas={matriz.celdas} A={A} />
 
         {/* ── Análisis descriptivo general (abajo a la derecha) ───────────── */}
         {conAnalisis && (
-          <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left: 728, top: Y_ABAJO, width: X_TABLAS - 728 - 8, height: 882 - Y_ABAJO - 8, border: `2px solid ${MARINO}` }} data-analisis-mapa>
+          <div className="absolute overflow-hidden rounded-[16px] bg-white" style={{ left: 728, top: Y_ABAJO, width: (esGeneral ? X_TABLAS - 8 : ANCHO - 10) - 728, height: 882 - Y_ABAJO - 8, border: `2px solid ${MARINO}` }} data-analisis-mapa>
             <div className="flex items-center gap-2 px-3 text-white" style={{ height: 34, background: `linear-gradient(90deg, #0c2350, ${MARINO})` }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} aria-hidden><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></svg>
               <p className="text-[17px] font-extrabold">Análisis descriptivo general</p>
             </div>
-            <ul className="space-y-[4px] px-3 py-2 text-[12.3px] leading-[1.25] text-slate-800">
+            <ul className={`px-3 py-2 leading-[1.3] text-slate-800 ${esGeneral ? 'space-y-[4px] text-[12.3px]' : 'space-y-[10px] pt-3 text-[16px]'}`}>
               {analisisDescriptivoMapa(c, { P, A, periodoA, periodoP, casosDia, proyeccion, sinProyeccion }).map((t, i) => (
                 <li key={i} className="flex gap-2"><span className="mt-[6px] h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: VERDE }} />{t}</li>
               ))}

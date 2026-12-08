@@ -1024,3 +1024,25 @@ export async function generarPiezasMapaSeguridad(
   }
   return salida;
 }
+
+/**
+ * Solo la pieza de Popayán del Mapa de Seguridad (vectorial, alta resolución):
+ * municipio en gris + casco urbano Norte/Sur en verde azulado, calor de los
+ * casos y flechas de los barrios indicados. undefined si las capas no están cargadas.
+ */
+export async function generarPiezaPopayanSeguridad(
+  delitos: string | readonly string[] | null, ini: string | null | undefined, fin: string | null | undefined,
+  flechas: import('../utils/barriosAfectados').FlechaBarrio[], aspecto: number,
+): Promise<string | undefined> {
+  const urbano = await construirEstacionDesdeCai('AMBAS');
+  const municipio = await construirEstacionesRuralesDesdeJurisdiccion(['E-Popayan', 'Popayan']);
+  const base = municipio?.features?.length ? municipio.features : urbano?.features ?? [];
+  if (!base.length) return undefined;
+  const puntos = await obtenerPuntosFiltrados(delitos, ['E-Norte', 'E-Sur'], undefined, ini, fin);
+  const rellenos = municipio?.features?.length && urbano ? urbano.features.flatMap((f: any) => anillosDe(f)).map((a) => ({ anillos: [a], color: '#3f8f80', opacidad: 0.85 })) : [];
+  return generarDataUrlPoligonoAislado({
+    feature: { type: 'FeatureCollection', features: base }, puntos, colores: CALOR_MAPA_SEGURIDAD, etiquetas: [],
+    mostrarCalles: false, fondoCompleto: false, colorFondoPoligono: municipio?.features?.length ? GRIS_MUNICIPIO : '#3f8f80', colorBorde: BORDE_MUNICIPIO,
+    opacidadPoligono: 0, opacidadCalor: 0.92, margen: 0.02, aspectoObjetivo: aspecto, anchoLienzo: 1600, rellenos, flechas,
+  });
+}
