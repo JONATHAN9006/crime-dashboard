@@ -7,6 +7,8 @@ import { colorAnio } from '../../utils/coloresAnio';
 import { TrendChart } from '../charts/TrendChart';
 import { analizarTendenciaMensual } from '../../utils/analisisTendencia';
 import type { CrimeRecord } from '../../types/crime';
+import { leerPosicionesRotuloGuardadas } from '../mapa/FlechasBarrios';
+import { normalizarNombre } from '../../utils/barriosAfectados';
 import { ALTO, ANCHO, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, PieLamina, etiquetaUnidad, nombreCorto } from './InformeEjecutivoMicrogerencia';
 import {
   IconoEdificio, MapaSeguridadGeneral, fondoSegunVariacion, MatrizCalor, TablaUnidades, matrizDiaHora, nombreDelitoLargo, rankingBarrios, tablasUnidadesMapa, topZonasMapa,
@@ -177,6 +179,18 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
       };
     }, [datos, nodo, esGeneral, delito, mesCorte]);
     const tablas = useMemo(() => tablasUnidadesMapa(datos, nodo, esGeneral, delito), [datos, nodo, esGeneral, delito]);
+    // Estación / CAI: flechas con los 5 barrios más afectados (mismo ranking de la tarjeta «Barrios más afectados»),
+    // en la posición que el usuario dejó en «Mapa / Georreferenciación» si los movió.
+    const flechasUnidad = useMemo(() => {
+      if (esGeneral) return undefined;
+      const guardadas = leerPosicionesRotuloGuardadas();
+      return rankingBarrios(datos, predicadoDeNodo(nodo), 5, delito)
+        .filter((b) => b.lat != null && b.lon != null)
+        .map((b, i) => {
+          const p = guardadas[normalizarNombre(b.nombre)] ?? guardadas[normalizarNombre(nombreCorto(b.nombre))];
+          return { rango: i + 1, barrio: nombreCorto(b.nombre), casos: b.casos, lat: b.lat as number, lon: b.lon as number, ...(p ? { rotuloLat: p.lat, rotuloLon: p.lon } : {}) };
+        });
+    }, [datos, nodo, esGeneral, delito]);
     const matriz = useMemo(() => matrizDiaHora(datos, nodo, esGeneral, delito), [datos, nodo, esGeneral, delito]);
     if (!c) return <div ref={ref} style={{ width: ANCHO, height: ALTO }} />;
 
@@ -219,12 +233,16 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
     const xR = 998, wR = ANCHO - xR - M;
     const yMatriz = 642;
     const ALTO_CARDS = 304;
-    const altoTend = yMatriz - G - (110 + ALTO_CARDS + G);
+    // Análisis más compacto abajo a la derecha; la tendencia gana ese alto.
+    const ALTO_ANALISIS = 168;
+    const yAnalisis = FIN - ALTO_ANALISIS;
+    const altoTend = yAnalisis - G - (110 + ALTO_CARDS + G);
     const [anioC, mesC, diaC] = corte.split('-').map(Number);
     const ultimoMesCompleto = new Date(anioC, mesC, 0).getDate() === diaC;
     const R = 210; // radio del círculo del mapa
-    const CXm = M + 14 + R, CYm = 196 + R + 10;
     const xT = 566, wT = xR - G - xT;
+    // Círculo centrado en su espacio: entre el margen izquierdo y las tablas, y entre los KPI y la matriz.
+    const CXm = Math.round((M + xT - G) / 2), CYm = Math.round((194 + yMatriz - G) / 2);
     // Estaciones arriba (alto según sus filas) y CAI debajo con el resto, hasta la matriz.
     const tA = 194, finT = yMatriz - G;
     const hT0 = tablas.length === 2 ? Math.min(200, 100 + tablas[0].filas.length * 20) : finT - tA;
@@ -286,7 +304,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
           ) : (
             <>
               <div className="absolute" style={{ left: 34, top: 52, width: R * 2 - 68, height: R * 2 - 90 }}>
-                <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={[delito]} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R * 2 - 68) / (R * 2 - 90)} transparente />
+                <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={[delito]} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R * 2 - 68) / (R * 2 - 90)} transparente flechas={flechasUnidad} escalaFlechas={1.9} />
               </div>
               <p className="absolute left-0 w-full text-center text-[21px] font-extrabold" style={{ top: 18, color: VERDE }}>{nombreCorto(cobertura)}</p>
             </>
@@ -321,12 +339,12 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
         <MatrizCalor celdas={matriz.celdas} A={A} caja={{ left: M, top: yMatriz, width: xR - G - M, height: FIN - yMatriz }} />
 
         {/* Análisis descriptivo general (abajo a la derecha) */}
-        <div className="absolute overflow-hidden rounded-[14px] bg-white" style={{ left: xR, top: yMatriz, width: wR, height: FIN - yMatriz, border: '2px solid #1f3864' }} data-analisis-delito>
-          <div className="flex items-center gap-2 px-3 text-white" style={{ height: 32, background: 'linear-gradient(90deg, #0c2350, #1f3864)' }}>
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} aria-hidden><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></svg>
-            <p className="text-[16px] font-extrabold">Análisis descriptivo general</p>
+        <div className="absolute overflow-hidden rounded-[14px] bg-white" style={{ left: xR, top: yAnalisis, width: wR, height: ALTO_ANALISIS, border: '2px solid #1f3864' }} data-analisis-delito>
+          <div className="flex items-center gap-2 px-3 text-white" style={{ height: 28, background: 'linear-gradient(90deg, #0c2350, #1f3864)' }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} aria-hidden><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></svg>
+            <p className="text-[14.5px] font-extrabold">Análisis descriptivo general</p>
           </div>
-          <ul className="space-y-[3px] px-3 py-1.5 text-[11.8px] leading-[1.25] text-slate-800">
+          <ul className="space-y-[2px] px-3 py-1 text-[11px] leading-[1.22] text-slate-800">
             {analisis.map((t, i) => <li key={i} className="flex gap-2"><span className="mt-[5px] h-[6px] w-[6px] shrink-0 rounded-full" style={{ background: LIMA }} />{t}</li>)}
           </ul>
         </div>

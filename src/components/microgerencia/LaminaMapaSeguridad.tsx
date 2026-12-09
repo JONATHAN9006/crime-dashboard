@@ -10,6 +10,8 @@ import {
   ALTO, ANCHO, C, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, PieLamina, etiquetaUnidad, nombreCorto, perteneceAUnidad, signo, subunidades,
 } from './InformeEjecutivoMicrogerencia';
 import type { CrimeRecord } from '../../types/crime';
+import { calcularNiveles, type NivelCalor } from '../../hooks/useHeatmap';
+import { COLOR_NIVEL } from '../../pages/MatrizCalor';
 
 // ───────────────────────────────────────────────────────────────────────
 // PRODUCTO N.º 2 · «MAPA DE SEGURIDAD DEL TERRITORIO».
@@ -566,8 +568,11 @@ export function MatrizCalor({ celdas, A, caja }: { celdas: number[][]; A: number
   const totDia = celdas.map((f) => f.reduce((t, v) => t + v, 0));
   const totHora = Array.from({ length: 24 }, (_, h) => celdas.reduce((t, f) => t + f[h], 0));
   const total = totDia.reduce((t, v) => t + v, 0);
-  const max = Math.max(1, ...celdas.flat());
-  const maxDia = Math.max(1, ...totDia), maxHora = Math.max(1, ...totHora);
+  // Mismos colores y niveles de la Matriz de Calor del dashboard (percentiles 50/80/95).
+  const nivelCelda = calcularNiveles(celdas.flat());
+  const nivelHora = calcularNiveles(totHora);
+  const texto = (n: NivelCalor) => (n === 'crítica' ? '#ffffff' : n === 'cero' ? '#94a3b8' : '#10233f');
+  const maxDia = Math.max(1, ...totDia);
   const cols = 'grid-cols-[60px_repeat(24,minmax(0,1fr))_46px]';
   const celda = 'flex items-center justify-center rounded-[2px] tabular-nums';
   return (
@@ -581,12 +586,12 @@ export function MatrizCalor({ celdas, A, caja }: { celdas: number[][]; A: number
         {celdas.map((f, d) => (
           <Fragment key={`f${d}`}>
             <div className={`${celda} justify-start pl-1 font-semibold`} style={{ height: 19.5, color: '#1f2937' }}>{DIAS_SEMANA[d]}</div>
-            {f.map((v, h) => <div key={`${d}-${h}`} className={`${celda} font-semibold`} style={{ background: colorCelda(v, max), color: v / max > 0.8 ? '#fff' : '#1f2937' }}>{v || ''}</div>)}
+            {f.map((v, h) => { const n = nivelCelda(v); return <div key={`${d}-${h}`} className={`${celda} font-bold`} style={{ background: COLOR_NIVEL[n], color: texto(n) }}>{v || ''}</div>; })}
             <div className={`${celda} font-extrabold`} style={{ background: totDia[d] === maxDia ? '#f8c9c9' : '#eef3f9', color: totDia[d] === maxDia ? '#b91c1c' : MARINO }}>{formatNumero(totDia[d])}</div>
           </Fragment>
         ))}
         <div className={`${celda} justify-start pl-1 font-bold text-white`} style={{ background: MARINO, height: 18 }}>TOTAL HORA</div>
-        {totHora.map((v, h) => <div key={`h${h}`} className={`${celda} font-extrabold`} style={{ background: colorCelda(v, maxHora), color: v / maxHora > 0.8 ? '#fff' : MARINO }}>{v}</div>)}
+        {totHora.map((v, h) => { const n = nivelHora(v); return <div key={`h${h}`} className={`${celda} font-extrabold`} style={{ background: COLOR_NIVEL[n], color: texto(n) }}>{v}</div>; })}
         <div className={`${celda} font-extrabold text-white`} style={{ background: MARINO }}>{formatNumero(total)}</div>
       </div>
     </div>

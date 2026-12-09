@@ -20,6 +20,9 @@ export interface EstiloMapaLamina {
   transparente?: boolean;
   /** Mapa general con las estaciones rurales (Timbío, Coconuco y Sotará/Paispamba) además de Norte y Sur. */
   incluirRurales?: boolean;
+  /** Flechas con los barrios más afectados (Mapa de Seguridad por estación). */
+  flechas?: import('../utils/barriosAfectados').FlechaBarrio[];
+  escalaFlechas?: number;
 }
 
 // ── Estilo que el usuario dejó en «Mapa / Georreferenciación» ──────────
@@ -115,6 +118,7 @@ async function renderizarMapa(estilo: EstiloMapaLamina | undefined, op: Opciones
     opacidadPoligono: 0.15,
     opacidadCalor: 0.88,
     ...(usuario ? { colores: usuario.colores, rellenos: usuario.rellenos } : {}),
+    ...(estilo.flechas?.length ? { flechas: estilo.flechas, escalaFlechas: estilo.escalaFlechas } : {}),
   });
 }
 import { MAPA_ESTACION, MAPA_CAI, MAPA_CUADRANTE } from './db2Mapeos';
