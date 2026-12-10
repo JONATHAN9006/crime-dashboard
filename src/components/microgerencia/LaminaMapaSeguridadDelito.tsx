@@ -7,8 +7,6 @@ import { colorAnio } from '../../utils/coloresAnio';
 import { TrendChart } from '../charts/TrendChart';
 import { analizarTendenciaMensual } from '../../utils/analisisTendencia';
 import type { CrimeRecord } from '../../types/crime';
-import { leerPosicionesRotuloGuardadas } from '../mapa/FlechasBarrios';
-import { normalizarNombre } from '../../utils/barriosAfectados';
 import { ALTO, ANCHO, EncabezadoLamina, FUENTE, MESES_CORTOS, MapaCobertura, PieLamina, etiquetaUnidad, nombreCorto } from './InformeEjecutivoMicrogerencia';
 import {
   IconoEdificio, MapaSeguridadGeneral, fondoSegunVariacion, MatrizCalor, TablaUnidades, matrizDiaHora, nombreDelitoLargo, rankingBarrios, tablasUnidadesMapa, topZonasMapa,
@@ -179,18 +177,6 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
       };
     }, [datos, nodo, esGeneral, delito, mesCorte]);
     const tablas = useMemo(() => tablasUnidadesMapa(datos, nodo, esGeneral, delito), [datos, nodo, esGeneral, delito]);
-    // Estación / CAI: flechas con los 5 barrios más afectados (mismo ranking de la tarjeta «Barrios más afectados»),
-    // en la posición que el usuario dejó en «Mapa / Georreferenciación» si los movió.
-    const flechasUnidad = useMemo(() => {
-      if (esGeneral) return undefined;
-      const guardadas = leerPosicionesRotuloGuardadas();
-      return rankingBarrios(datos, predicadoDeNodo(nodo), 5, delito)
-        .filter((b) => b.lat != null && b.lon != null)
-        .map((b, i) => {
-          const p = guardadas[normalizarNombre(b.nombre)] ?? guardadas[normalizarNombre(nombreCorto(b.nombre))];
-          return { rango: i + 1, barrio: nombreCorto(b.nombre), casos: b.casos, lat: b.lat as number, lon: b.lon as number, ...(p ? { rotuloLat: p.lat, rotuloLon: p.lon } : {}) };
-        });
-    }, [datos, nodo, esGeneral, delito]);
     const matriz = useMemo(() => matrizDiaHora(datos, nodo, esGeneral, delito), [datos, nodo, esGeneral, delito]);
     if (!c) return <div ref={ref} style={{ width: ANCHO, height: ALTO }} />;
 
@@ -304,7 +290,7 @@ export const LaminaMapaSeguridadDelito = forwardRef<HTMLDivElement, { datos: Dat
           ) : (
             <>
               <div className="absolute" style={{ left: 34, top: 52, width: R * 2 - 68, height: R * 2 - 90 }}>
-                <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={[delito]} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R * 2 - 68) / (R * 2 - 90)} transparente flechas={flechasUnidad} escalaFlechas={1.9} />
+                <MapaCobertura fuente="delictividad" nodo={nodo} esGeneral={false} delitos={[delito]} barrios={[]} inicio={datos.actualInicio} fin={datos.actualFin} aspecto={(R * 2 - 68) / (R * 2 - 90)} transparente />
               </div>
               <p className="absolute left-0 w-full text-center text-[21px] font-extrabold" style={{ top: 18, color: VERDE }}>{nombreCorto(cobertura)}</p>
             </>

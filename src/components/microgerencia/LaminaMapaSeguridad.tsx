@@ -1,7 +1,5 @@
 import { Fragment, forwardRef, useEffect, useMemo, useState } from 'react';
 import { generarPiezaPopayanSeguridad } from '../../data/microgerenciaMapas';
-import { leerPosicionesRotuloGuardadas } from '../mapa/FlechasBarrios';
-import { normalizarNombre } from '../../utils/barriosAfectados';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
 import { esValorValido } from '../../data/microgerenciaDelito';
@@ -179,21 +177,9 @@ function proyeccion(recs: Rec[]): (lat: number, lon: number) => { x: number; y: 
 // Los barrios de la hoja van en su mismo lugar; los demás se ubican con la
 // proyección y se acotan al casco urbano.
 const NUCLEO = { x0: 196, x1: 318, y0: 252, y1: 386 };
-/** Rótulos en los mismos sitios de la hoja: izquierda, arriba y derecha del casco urbano. */
-const RANURAS: { x: number; y: number; anclaje: 'start' | 'middle' | 'end'; ang: number }[] = [
-  { x: 168, y: 300, anclaje: 'end', ang: 180 },      // La Esmeralda
-  { x: 262, y: 168, anclaje: 'middle', ang: -70 },   // Ciudad Jardín
-  { x: 182, y: 206, anclaje: 'middle', ang: -130 },  // Santa Clara…
-  { x: 338, y: 335, anclaje: 'start', ang: 20 },     // Bolívar
-  { x: 314, y: 358, anclaje: 'start', ang: 45 },     // Centro
-  { x: 300, y: 408, anclaje: 'start', ang: 75 },     // Alfonso López
-  { x: 170, y: 262, anclaje: 'end', ang: -160 },
-  { x: 330, y: 300, anclaje: 'start', ang: -10 },
-];
 
 
 interface Mancha { nombre: string; x: number; y: number; casos: number; rango: number }
-interface Rotulo { nombre: string; px: number; py: number; lx: number; ly: number; anclaje: 'start' | 'middle' | 'end' }
 
 /** Dónde está Popayán en la base institucional (px de 690): ahí va la pieza vectorial. */
 const CAJA_POPAYAN = { x: 62, y: 42, w: 458, h: 400 };
@@ -202,24 +188,18 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
   // Top 5 de Popayán: el MISMO ranking del recuadro «Top 5 barrios por municipio».
   const top5 = useMemo(() => rankingBarrios(datos, esPopayan, 5, solo), [datos, solo]);
   const [pieza, setPieza] = useState<{ img?: string; listo: boolean }>({ listo: false });
-  // Rótulos donde el usuario los dejó en «Mapa / Georreferenciación» (si los movió).
-  const guardadas = leerPosicionesRotuloGuardadas();
-  const posDe = (nombre: string) => guardadas[normalizarNombre(nombre)] ?? guardadas[normalizarNombre(nombreCorto(nombre))];
-  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}|${top5.map((b) => `${b.nombre}:${b.casos}:${JSON.stringify(posDe(b.nombre) ?? '')}`).join(',')}`;
+  const clave = `${datos.actualInicio}|${datos.actualFin}|${delitos.join(',')}`;
   useEffect(() => {
     let vivo = true;
     setPieza({ listo: false });
-    const flechas = top5.filter((b) => b.lat != null && b.lon != null).map((b, i) => {
-      const p = posDe(b.nombre);
-      return { rango: i + 1, barrio: nombreCorto(b.nombre), casos: b.casos, lat: b.lat as number, lon: b.lon as number, ...(p ? { rotuloLat: p.lat, rotuloLon: p.lon } : {}) };
-    });
-    generarPiezaPopayanSeguridad(delitos.length ? delitos : null, datos.actualInicio, datos.actualFin, flechas, CAJA_POPAYAN.w / CAJA_POPAYAN.h)
+    // Sin rótulos de barrios dentro del mapa (se montaban y no se podían mover): solo el calor.
+    generarPiezaPopayanSeguridad(delitos.length ? delitos : null, datos.actualInicio, datos.actualFin, [], CAJA_POPAYAN.w / CAJA_POPAYAN.h)
       .then((img) => { if (vivo) setPieza({ img, listo: true }); })
       .catch(() => { if (vivo) setPieza({ listo: true }); });
     return () => { vivo = false; };
   }, [clave]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { manchas, rotulos } = useMemo(() => {
+  const { manchas } = useMemo(() => {
     const reg = datos.registros;
     const todos = (reg?.completo ?? []).concat(reg?.anterior ?? [], reg?.actual ?? []) as unknown as Rec[];
     const proy = proyeccion(todos);
@@ -231,18 +211,7 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
       const p = ancla ?? proy(f.lat as number, f.lon as number);
       return { nombre, casos: f.casos, rango: i + 1, x: Math.min(NUCLEO.x1, Math.max(NUCLEO.x0, p.x)), y: Math.min(NUCLEO.y1, Math.max(NUCLEO.y0, p.y)) };
     });
-    // Los 5 primeros (los del recuadro) llevan flecha y nombre.
-    const cx = 252, cy = 322;
-    const libres = [...RANURAS];
-    const nombresTop = new Set(top5.map((b) => normB(b.nombre)));
-    const rotulos: Rotulo[] = manchas.filter((m, i) => nombresTop.has(normB(top[i].nombre))).slice(0, 5).map((m) => {
-      const ang = (Math.atan2(m.y - cy, m.x - cx) * 180) / Math.PI;
-      let mejor = 0, dmin = 999;
-      libres.forEach((r, i) => { const d = Math.abs(((ang - r.ang + 540) % 360) - 180); if (d < dmin) { dmin = d; mejor = i; } });
-      const r = libres.splice(mejor, 1)[0];
-      return { nombre: m.nombre, px: m.x, py: m.y, lx: r.x, ly: r.y, anclaje: r.anclaje };
-    });
-    return { manchas, rotulos };
+    return { manchas };
   }, [datos, top5]);
 
   // Con las capas cargadas: municipios de la base + Popayán vectorial (nítido).
@@ -265,7 +234,6 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
           <radialGradient id="ms-verde"><stop offset="0" stopColor="#9bd13c" stopOpacity="0.95" /><stop offset="0.75" stopColor="#8cc63f" stopOpacity="0.85" /><stop offset="1" stopColor="#8cc63f" stopOpacity="0" /></radialGradient>
           <radialGradient id="ms-amarillo"><stop offset="0" stopColor="#ffff3a" /><stop offset="0.8" stopColor="#f5f03a" stopOpacity="0.95" /><stop offset="1" stopColor="#f5f03a" stopOpacity="0" /></radialGradient>
           <radialGradient id="ms-rojo"><stop offset="0" stopColor="#e3262f" /><stop offset="0.6" stopColor="#f26522" /><stop offset="1" stopColor="#f26522" stopOpacity="0" /></radialGradient>
-          <marker id="punta-ms" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#0f5f57" /></marker>
         </defs>
         {/* manchas (de menor a mayor para que las grandes queden encima) */}
         {[...manchas].reverse().map((m) => {
@@ -276,16 +244,6 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
               <ellipse cx={m.x} cy={m.y} rx={rv} ry={rv * 1.25} fill="url(#ms-verde)" />
               {m.rango <= 6 && <ellipse cx={m.x} cy={m.y} rx={rv * 0.6} ry={rv * 0.75} fill="url(#ms-amarillo)" />}
               {m.rango <= 3 && <ellipse cx={m.x} cy={m.y} rx={rv * 0.32} ry={rv * 0.42} fill="url(#ms-rojo)" />}
-            </g>
-          );
-        })}
-        {rotulos.map((r) => {
-          const ex = r.lx + (r.anclaje === 'end' ? 6 : r.anclaje === 'start' ? -6 : 0);
-          const ey = r.ly + (r.anclaje === 'middle' ? 10 : -4);
-          return (
-            <g key={`r-${r.nombre}`}>
-              <line x1={r.px} y1={r.py} x2={ex} y2={ey} stroke="#0f5f57" strokeWidth={2.2} markerEnd="url(#punta-ms)" />
-              <text x={r.lx} y={r.ly} textAnchor={r.anclaje} fontSize={17} fontWeight={800} fill="#1f7a6e" style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}>{r.nombre}</text>
             </g>
           );
         })}
