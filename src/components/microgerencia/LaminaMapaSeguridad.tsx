@@ -1,4 +1,5 @@
 import { Fragment, forwardRef, useEffect, useMemo, useState } from 'react';
+import { BASE_MUNICIPIOS_MEPOY, SILUETAS_MUNICIPIOS_MEPOY, ROTULOS_MUNICIPIOS_MEPOY } from './municipiosMepoyVector';
 import { generarPiezaPopayanSeguridad } from '../../data/microgerenciaMapas';
 import type { DatosMicrogerencia, NodoMicrogerencia } from '../../data/microgerencia';
 import { predicadoDeNodo } from '../../hooks/useMicrogerencia';
@@ -219,7 +220,7 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
     const pc = (v: number) => `${(v / BASE) * 100}%`;
     return (
       <div className="absolute inset-0" data-mapa-seguridad-general data-popayan-vectorial>
-        <img src="/assets/mapa-seguridad/mepoy-municipios.png" alt="Mapa MEPOY" className="absolute inset-0 h-full w-full" draggable={false} />
+        <BaseMunicipiosVectorial />
         <img src={pieza.img} alt="Popayán" className="absolute object-contain" style={{ left: pc(CAJA_POPAYAN.x), top: pc(CAJA_POPAYAN.y), width: pc(CAJA_POPAYAN.w), height: pc(CAJA_POPAYAN.h) }} draggable={false} />
       </div>
     );
@@ -249,6 +250,22 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
         })}
       </svg>
     </div>
+  );
+}
+
+/** Base del mapa (Puracé, Coconuco, Sotará, Timbío, rótulos y rosa) en vector: nítida al exportar. */
+function BaseMunicipiosVectorial() {
+  return (
+    <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${BASE_MUNICIPIOS_MEPOY} ${BASE_MUNICIPIOS_MEPOY}`} aria-label="Mapa MEPOY" role="img">
+      {SILUETAS_MUNICIPIOS_MEPOY.map((d, i) => (
+        <path key={i} d={d} fill="#c9c8c2" stroke="#6b706b" strokeWidth={1.6} strokeLinejoin="round" />
+      ))}
+      {ROTULOS_MUNICIPIOS_MEPOY.map((r) => (
+        <text key={r.texto} x={r.x} y={r.y} textAnchor="middle" fontSize={r.principal ? 23 : 22} fontWeight={800}
+          fill={r.principal ? '#1f6b69' : '#4f9176'}>{r.texto}</text>
+      ))}
+      <image href="/assets/mapa-seguridad/rosa-vientos.png" x={171} y={568} width={80} height={80} preserveAspectRatio="xMidYMid meet" />
+    </svg>
   );
 }
 
