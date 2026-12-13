@@ -430,3 +430,9 @@ html[data-temporada="navidad"] [data-pantalla-ingreso] .text-\[\#2dd4bf\] { colo
 html[data-temporada="navidad"] [data-pantalla-ingreso] .text-\[\#5eead4\] { color: #22d3ee; }
 html[data-temporada="navidad"] [data-pantalla-ingreso] .text-\[\#a7f3d0\] { color: #a5f3fc; }
 html[data-temporada="navidad"] header[data-header-principal] button { white-space: nowrap; }
+
+/* ── Menú lateral: indicador deslizante del ítem activo (mismo look navideño) ── */
+html[data-temporada="navidad"] aside[data-sidebar] [data-nav-indicador] { background-color: #CDFF00; box-shadow: 0 2px 10px rgba(205,255,0,0.28); }
+html[data-temporada="navidad"] aside[data-sidebar] [data-nav-indicador] > span { background-color: #002A66; }
+html[data-temporada="navidad"] aside[data-sidebar] button[aria-current="page"] { color: #1B234D; text-shadow: none; }
+html[data-temporada="navidad"] aside[data-sidebar] button[aria-current="page"] [data-nav-icono] { color: #1B234D; }

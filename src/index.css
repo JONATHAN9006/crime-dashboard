@@ -41,3 +41,11 @@ html[data-sin-descargas] a[download] {
 html[data-solo-consulta] label:has(> input[type="file"]) {
   display: none !important;
 }
+
+/* ── Navegación del menú lateral: cambio de módulo con fundido corto ── */
+@keyframes s2ip-aparecer { from { opacity: 0; } to { opacity: 1; } }
+.s2ip-aparecer { animation: s2ip-aparecer 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .s2ip-aparecer { animation: none; }
+  aside[data-sidebar] :is([data-nav-indicador], [data-nav-item], [data-nav-icono]) { transition: none !important; }
+}

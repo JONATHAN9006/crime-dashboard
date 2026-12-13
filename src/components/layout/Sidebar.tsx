@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Home, Building2, CalendarDays, Flame, Map, X, Table2, Database, ChevronsLeft, ChevronsRight,
   Eye, Target, Scale, Shield, Network, UserCheck, LogOut, Lock, Radar,
@@ -133,8 +133,11 @@ function TooltipLateral({ texto, posicion = 'lateral' }: { texto: string; posici
   );
 }
 
-function ItemBoton({ item, activo, onCambiar, onCerrar, colapsado, onHover, onSalir, insignia, halloween = false }: {
+function ItemBoton({ item, activo, onCambiar, onCerrar, colapsado, onHover, onSalir, insignia, halloween = false, indicadorListo = false, registrar }: {
   halloween?: boolean;
+  /** El fondo del ítem activo lo pinta el indicador deslizante del <nav> (cuando ya está medido). */
+  indicadorListo?: boolean;
+  registrar?: (id: PaginaId, el: HTMLButtonElement | null) => void;
   insignia?: { texto: string; titulo: string } | null;
   item: ItemMenu;
   activo: PaginaId;
@@ -155,6 +158,9 @@ function ItemBoton({ item, activo, onCambiar, onCerrar, colapsado, onHover, onSa
   const mensajeBloqueo = modoAcceso === 'piloto' ? 'No habilitado para esta consulta.' : MENSAJE_BLOQUEADO;
   return (
     <button
+      ref={(el) => registrar?.(item.id, el)}
+      data-nav-item
+      aria-current={activeItem && !bloqueado ? 'page' : undefined}
       onClick={() => { if (bloqueado) return; onCambiar(item.id); onCerrar(); }}
       onMouseEnter={(e) => {
         // Los ítems bloqueados muestran su mensaje siempre (esté el sidebar
@@ -168,7 +174,7 @@ function ItemBoton({ item, activo, onCambiar, onCerrar, colapsado, onHover, onSa
       aria-label={item.label}
       aria-disabled={bloqueado}
       className={clsx(
-        'relative flex w-full items-center rounded-lg text-left text-[14px] font-semibold tracking-[-0.01em] transition-colors',
+        'relative z-[1] flex w-full items-center rounded-lg text-left text-[14px] font-semibold tracking-[-0.01em] transition-colors duration-300 ease-out',
         halloween && '[text-shadow:0_1px_3px_rgba(0,0,0,0.75)]',
         colapsado ? 'h-11 justify-center' : 'gap-3 px-3 py-2.5',
         // La calabaza del ítem activo (temporada) reserva su espacio a la derecha para no tapar el texto.
@@ -176,13 +182,13 @@ function ItemBoton({ item, activo, onCambiar, onCerrar, colapsado, onHover, onSa
         bloqueado
           ? 'cursor-not-allowed text-white/35'
           : activeItem
-            ? 'bg-[#1d6f68] text-white shadow-sm'
+            ? (indicadorListo ? 'text-white' : 'bg-[#1d6f68] text-white shadow-sm')
             : 'text-white/90 hover:bg-white/[0.07] hover:text-white',
       )}
     >
       {/* Elemento activo: barra lateral de color a la izquierda. */}
-      {activeItem && !bloqueado && <span className="absolute inset-y-1 left-0 w-1 rounded-r-full bg-[#5eead4]" />}
-      <Icon size={colapsado ? 21 : 19} strokeWidth={1.9} className="shrink-0" />
+      {activeItem && !bloqueado && !indicadorListo && <span className="absolute inset-y-1 left-0 w-1 rounded-r-full bg-[#5eead4]" />}
+      <Icon size={colapsado ? 21 : 19} strokeWidth={1.9} data-nav-icono className={clsx('shrink-0 transition-colors duration-300 ease-out', activeItem && !bloqueado && 'text-[#a7f3e4]')} />
       {!colapsado && <span className="leading-tight">{item.label}</span>}
       {halloween && activeItem && !bloqueado && !colapsado && !insignia && <CalabazaItemActivo />}
       {/* Sombrero de bruja (temporada): a la derecha, antes de la insignia;
@@ -225,6 +231,43 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
   const halloween = useTemporadaHalloween();
   // Navidad institucional (1–31 dic 2026, solo administrador): colores en styles/tema-navidad.css.
   const navidad = useNavidad();
+
+  // ── Indicador deslizante del ítem activo ──
+  // Un solo fondo (mismo color y barra lateral de siempre) que se desliza
+  // suavemente hasta el ítem elegido; el texto y el ícono cambian de color
+  // con una transición corta. Respeta prefers-reduced-motion (index.css).
+  const navRef = useRef<HTMLElement>(null);
+  const listaRef = useRef<HTMLDivElement>(null);
+  const botones = useRef(new globalThis.Map<PaginaId, HTMLButtonElement>());
+  const registrar = useCallback((id: PaginaId, el: HTMLButtonElement | null) => {
+    if (el) botones.current.set(id, el); else botones.current.delete(id);
+  }, []);
+  const [indicador, setIndicador] = useState<{ top: number; alto: number; animar: boolean } | null>(null);
+  const medir = useCallback((animar: boolean) => {
+    const el = botones.current.get(activo);
+    if (!el || el.getAttribute('aria-current') !== 'page') { setIndicador(null); return; }
+    const top = el.offsetTop, alto = el.offsetHeight;
+    setIndicador((prev) => (prev && prev.top === top && prev.alto === alto ? prev : { top, alto, animar: animar && prev !== null }));
+  }, [activo]);
+  // Al cambiar de módulo: se desliza. Al cambiar el ancho del menú: se reubica sin animar.
+  useLayoutEffect(() => { medir(true); }, [medir]);
+  useLayoutEffect(() => { medir(false); }, [colapsado, esAdmin, medir]);
+  useEffect(() => {
+    const lista = listaRef.current;
+    if (!lista || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => medir(false));
+    ro.observe(lista);
+    return () => ro.disconnect();
+  }, [medir]);
+  // Si el ítem activo queda fuera de la vista del menú, el menú se desplaza suave hasta él.
+  useEffect(() => {
+    const nav = navRef.current, el = botones.current.get(activo);
+    if (!nav || !el) return;
+    const arriba = el.offsetTop - 8, abajo = el.offsetTop + el.offsetHeight + 8;
+    if (arriba >= nav.scrollTop && abajo <= nav.scrollTop + nav.clientHeight) return;
+    const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({ top: Math.max(0, arriba < nav.scrollTop ? arriba : abajo - nav.clientHeight), behavior: reducido ? 'auto' : 'smooth' });
+  }, [activo]);
 
   return (
     <>
@@ -286,7 +329,21 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
         )}
 
         {/* ── Secciones del menú ── */}
-        <nav className={clsx('relative z-10 flex-1 overflow-y-auto py-3', colapsado ? 'px-2' : 'px-3')}>
+        <nav ref={navRef} className={clsx('relative z-10 flex-1 overflow-y-auto py-3', colapsado ? 'px-2' : 'px-3')}>
+          <div ref={listaRef} className="relative">
+          {indicador && (
+            <div
+              aria-hidden
+              data-nav-indicador
+              className={clsx(
+                'pointer-events-none absolute inset-x-0 top-0 z-0 rounded-lg bg-[#1d6f68] shadow-sm',
+                indicador.animar && 'transition-[transform,height] duration-[380ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]',
+              )}
+              style={{ transform: `translateY(${indicador.top}px)`, height: indicador.alto }}
+            >
+              <span className="absolute inset-y-1 left-0 w-1 rounded-r-full bg-[#5eead4]" />
+            </div>
+          )}
           {GRUPOS.filter((g) => (!g.soloCompleto || !esModoConsulta()) && (!g.soloAdmin || esAdmin))
             // Perfil piloto (/piloto): solo los módulos autorizados; los demás
             // DESAPARECEN (no se muestran atenuados) y una sección sin
@@ -313,12 +370,15 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
                     onHover={(texto, top, esBloqueo) => setTooltipItem({ texto, top, esBloqueo })}
                     onSalir={() => setTooltipItem(null)}
                     halloween={halloween}
+                    indicadorListo={indicador !== null}
+                    registrar={registrar}
                     insignia={item.id === 'accesosCai' && contadorCai ? { texto: String(contadorCai.hoy), titulo: `${contadorCai.hoy} ingreso(s) hoy · ${contadorCai.enLinea} en línea ahora` } : null}
                   />
                 ))}
               </div>
             </div>
           ))}
+          </div>
         </nav>
 
         {/* Tooltip flotante de los ítems (fuera del <nav> con scroll para que nunca se recorte). */}
@@ -342,7 +402,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
             <div className={clsx('flex items-center justify-center rounded-full border border-white/25 bg-white/5', colapsado ? 'h-10 w-10' : 'h-12 w-12')}>
               <img src="/assets/icono-analitica.svg" alt="Análisis de datos" className={colapsado ? 'h-7 w-7' : 'h-8 w-8'} />
             </div>
-            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.10 · v328" posicion="arriba" />}
+            {colapsado && <TooltipLateral texto="Elaborado por: Ing. Jonathan Gomez · v2026.12.12 · v329" posicion="arriba" />}
           </div>
           {!colapsado && (
             <div className="min-w-0">
@@ -358,7 +418,7 @@ export function Sidebar({ activo, onCambiar, abierto, onCerrar }: {
                 </p>
               )}
               <p className="truncate text-[11.5px] text-emerald-100/75">Elaborado por: <span className="font-semibold text-white">Ing. Jonathan Gomez</span></p>
-              <p className="text-[10.5px] text-emerald-100/50">v2026.12.10 · v328</p>
+              <p className="text-[10.5px] text-emerald-100/50">v2026.12.12 · v329</p>
             </div>
           )}
         </div>

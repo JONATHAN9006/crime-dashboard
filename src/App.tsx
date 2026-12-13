@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { sincronizarCapasDesdeServidor } from './data/geoSync';
 import { DataProvider, useData } from './context/DataContext';
 import { Sidebar, type PaginaId } from './components/layout/Sidebar';
@@ -105,13 +105,24 @@ function Shell() {
   const Pagina = PAGINAS[paginaSegura];
   const requiereDatos = !PAGINAS_SIN_DATOS.includes(paginaSegura);
   const cambiarPagina = (p: PaginaId) => setPagina(paginaPermitida(p) ? p : 'resumen');
+  // Al abrir otro módulo, el contenido vuelve arriba: suave si está cerca,
+  // directo si está muy abajo (el módulo nuevo ya entra con fundido).
+  const mainRef = useRef<HTMLElement>(null);
+  const primeraVez = useRef(true);
+  useEffect(() => {
+    if (primeraVez.current) { primeraVez.current = false; return; }
+    const main = mainRef.current;
+    if (!main || main.scrollTop === 0) return;
+    const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    main.scrollTo({ top: 0, behavior: !reducido && main.scrollTop <= main.clientHeight ? 'smooth' : 'auto' });
+  }, [paginaSegura]);
 
   return (
     <div data-app-shell className="flex h-screen overflow-hidden bg-slate-50">
       <Sidebar activo={paginaSegura} onCambiar={cambiarPagina} abierto={menuAbierto} onCerrar={() => setMenuAbierto(false)} />
       <div data-columna-principal className="flex min-w-0 flex-1 flex-col">
         <Header onAbrirMenu={() => setMenuAbierto(true)} />
-        <main data-contenido-principal className="flex-1 overflow-y-auto px-4 py-5 lg:px-6">
+        <main ref={mainRef} data-contenido-principal className="flex-1 overflow-y-auto px-4 py-5 lg:px-6">
           {loading && (
             <CargandoInformacion />
           )}
@@ -129,7 +140,10 @@ function Shell() {
                   que siempre. */}
               {records.length > 0 && !PAGINAS_SIN_FILTRO_GENERAL.includes(paginaSegura) && <FilterPanel />}
               {records.length > 0 && <AvisoTendencia />}
-              <Pagina />
+              {/* Cambio de módulo: aparece con un fundido corto (solo opacidad, sin transform, para no afectar modales fijos). */}
+              <div key={paginaSegura} data-pagina-animada className="s2ip-aparecer">
+                <Pagina />
+              </div>
             </div>
           )}
         </main>
