@@ -85,6 +85,8 @@ export interface OpcionesPoligonoAislado {
   // Barrios más afectados a señalar con flecha + rótulo (ver
   // utils/barriosAfectados.ts). Los que caigan fuera del recorte se omiten.
   flechas?: FlechaBarrio[];
+  /** Nombres de zona (CAI, estación…) dibujados como en pantalla: texto con halo, centrado. */
+  nombresZonas?: { nombre: string; lat: number; lon: number }[];
   /** Escala fija de las flechas y rótulos (1 = tamaño normal en un lienzo de 1200 px). */
   escalaFlechas?: number;
   // Rellenos de color de las capas visibles, tal como se ven en pantalla
@@ -637,6 +639,29 @@ export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAis
       yActual += caja.alto + espacioEntreCajas;
     }
     ctx.globalAlpha = 1;
+  }
+
+  // 5b) Nombres de zona (los mismos rótulos «CAI 1», «CAI 2»… de la pantalla).
+  const nombresZonas = opciones.nombresZonas ?? [];
+  if (nombresZonas.length > 0) {
+    const k = vistaFija && escalaPantalla ? (lonAX(1) - lonAX(0)) / escalaPantalla.pxPorGradoLon : canvas.width / 1200;
+    const tam = Math.max(10, 13 * k);
+    const oscuro = mapaBase !== 'mapa';
+    ctx.save();
+    ctx.globalAlpha = opacidadEtiquetas;
+    ctx.font = `800 ${tam}px system-ui, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = tam * 0.3;
+    ctx.strokeStyle = oscuro ? 'rgba(0,0,0,0.85)' : 'rgba(255,255,255,0.95)';
+    ctx.fillStyle = oscuro ? '#ffffff' : '#10233f';
+    for (const z of nombresZonas) {
+      const x = lonAX(z.lon), y = latAY(z.lat);
+      ctx.strokeText(z.nombre, x, y);
+      ctx.fillText(z.nombre, x, y);
+    }
+    ctx.restore();
   }
 
   // 6) Flechas a los barrios más afectados — al final, encima de todo,

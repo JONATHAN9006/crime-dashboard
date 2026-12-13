@@ -2337,6 +2337,10 @@ function MapaGeorreferenciacionContenido() {
         gruposEtiquetas,
         nombreArchivo: 'mapa-general-mepoy',
         flechas: conRotulosDePantalla(flechasBarrios),
+        // Nombres de zona (CAI, estaciones…) tal como se ven en pantalla.
+        nombresZonas: calcularEtiquetasZonas(capasVisiblesEnPantalla, camposUnionAutoDetectados)
+          .filter((e) => bounds.contains(e.pos))
+          .map((e) => ({ nombre: e.nombre, lat: e.pos[0], lon: e.pos[1] })),
         opacidadCalor: opacidades.calor / 100,
         opacidadPoligono: 0,
         opacidadEtiquetas: opacidades.etiquetas / 100,
@@ -4295,8 +4299,8 @@ function Deslizador({ texto, valor, onChange }: { texto: string; valor: number; 
  * distintas (≤ 40), para no saturar. Antes se contaban polígonos y no
  * nombres: una capa de CAI con más de 40 partes se quedaba sin nombres.
  */
-function EtiquetasZonas({ capas, camposUnion, satelital }: { capas: CapaGeografica[]; camposUnion: Map<string, string | null>; satelital: boolean }) {
-  const etiquetas = useMemo(() => {
+/** Etiquetas de nombres de zona (las mismas en pantalla y en la descarga). */
+function calcularEtiquetasZonas(capas: CapaGeografica[], camposUnion: Map<string, string | null>) {
     const lista: { clave: string; nombre: string; pos: [number, number] }[] = [];
     for (const capa of capas) {
       const features = extraerFeatures(capa.geojson);
@@ -4323,7 +4327,10 @@ function EtiquetasZonas({ capas, camposUnion, satelital }: { capas: CapaGeografi
       for (const [nombre, d] of porNombre) lista.push({ clave: `${capa.id}-${nombre}`, nombre, pos: d.pos });
     }
     return lista;
-  }, [capas, camposUnion]);
+}
+
+function EtiquetasZonas({ capas, camposUnion, satelital }: { capas: CapaGeografica[]; camposUnion: Map<string, string | null>; satelital: boolean }) {
+  const etiquetas = useMemo(() => calcularEtiquetasZonas(capas, camposUnion), [capas, camposUnion]);
   const color = satelital ? '#ffffff' : '#10233f';
   const halo = satelital ? '0 0 4px #000,0 1px 3px #000' : '0 0 3px #fff,0 0 2px #fff,0 0 1px #fff';
   return (
