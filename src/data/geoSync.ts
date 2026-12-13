@@ -181,6 +181,8 @@ async function sincronizarInterno(): Promise<CapaGeografica[] | null> {
         id: f.capaId, nombre: f.nombre, geojson, visible: local?.visible ?? true,
         campoUnion: f.campoUnion, dimension: f.dimension, colorearPorCasos: f.colorearPorCasos,
         compartida: true, versionCompartida: f.version, partesCompartidas: f.partes,
+        // Lo que este equipo ajustó a mano (grupo, colores) se conserva al bajar una versión nueva.
+        ...(local ? { grupo: local.grupo, color: local.color, opacidad: local.opacidad, estilosElemento: local.estilosElemento } : {}),
       };
       const i = resultado.findIndex((c) => c.id === f.capaId);
       if (i >= 0) resultado[i] = nueva; else resultado.push(nueva);

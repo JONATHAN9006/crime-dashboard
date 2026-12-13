@@ -20,10 +20,26 @@ export interface SeguimientoMacri {
   zonaTexto: string | null; // null = usar la zona que trae la matriz
   /** Fecha de desarticulación digitada en el dashboard (YYYY-MM-DD). null/ausente = usar la de la matriz. */
   fechaDesarticulacion?: string | null;
+  /**
+   * Estado de la operación de desarticulación, registrado a mano en el dashboard.
+   * null/ausente = sin registrar (se infiere: con fecha de desarticulación → ejecutada).
+   */
+  estadoOperacion?: EstadoOperacion | null;
+  /** Trazabilidad: cada cambio de estado de la operación (solo se agrega, nunca se borra). */
+  historialOperacion?: CambioOperacion[];
   observacion: string;
   actualizadoEn: string;
   actualizadoPor: string;
 }
+
+export type EstadoOperacion = 'EJECUTADA' | 'NO_EJECUTADA' | 'CANCELADA' | 'PENDIENTE';
+export const ETIQUETA_OPERACION: Record<EstadoOperacion, string> = {
+  EJECUTADA: 'Operación ejecutada',
+  NO_EJECUTADA: 'Operación no ejecutada',
+  CANCELADA: 'Operación cancelada',
+  PENDIENTE: 'Operación pendiente',
+};
+export interface CambioOperacion { de: EstadoOperacion | null; a: EstadoOperacion | null; fecha: string; por: string }
 
 export interface ResumenCarga {
   fecha: string;

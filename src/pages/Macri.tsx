@@ -3,11 +3,13 @@ import * as XLSX from 'xlsx';
 import {
   AlertTriangle, CalendarClock, CalendarDays, CalendarRange, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardList, Clock, CloudUpload, Columns3,
   Crosshair, FileCheck2, FileSpreadsheet, FileText, FilterX, Hourglass, Info, Layers, ListChecks, MapPin, RefreshCcw, Save, Search,
-  SlidersHorizontal, Target, Undo2, Upload, Users, X,
+  SlidersHorizontal, Target, Undo2, Upload, Users, X, Ban,
   ArrowBigDown, ArrowBigUp, BarChart3, Bike, Car, Equal, Footprints, HandCoins, HeartCrack, House, Landmark, Link, Scale, ShieldAlert, Siren, Skull, Smartphone, Store, UserX, type LucideIcon,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { ImpactoMacri, concluir as concluirImpacto, type AmbitoImpacto } from '../components/macri/ImpactoMacri';
+import { ImpactoMacri, resultadoOperacion, type AmbitoImpacto, type SituacionOperacion } from '../components/macri/ImpactoMacri';
+import { useSesionCuenta } from '../cuentas/PuertaCuenta';
+import { useSesionAdmin } from '../admin/PuertaAdmin';
 import { AporteBarList } from '../components/charts/AporteBarList';
 import { MultiSelect } from '../components/filters/MultiSelect';
 import { IconoTitulo } from '../components/rnmc/RankingRnmc';
@@ -17,7 +19,7 @@ import { obtenerConfig } from '../config';
 import { leerMatrizMacri, interpretarAporte, delitoDashboard, extraerComunas, type ObjetivoMacri } from '../data/macriParser';
 import {
   guardarMacriLocal, cargarMacriLocal, descargarMacriSupabase, subirMacriSupabase, subirSeguimientoSupabase, compararCargas,
-  type SeguimientoMacri, type ResumenCarga,
+  ETIQUETA_OPERACION, type SeguimientoMacri, type ResumenCarga, type EstadoOperacion, type CambioOperacion,
 } from '../data/macriStorage';
 import { sincronizarCapaMacriDesdeObjetivos } from '../data/puntosStorage';
 import { formatNumero, formatDecimal } from '../utils/aggregations';
@@ -139,7 +141,28 @@ interface FilaCalculada {
   noMedible: string | null;
   sinEquivalente: boolean;
   dias: number | null;
+  /** Estado de la operación usado para el impacto (registrado, o inferido de la fecha de desarticulación). */
+  operacion: SituacionOperacion;
+  /** true = no se registró a mano: se dedujo (fecha de desarticulación o estado de la matriz). */
+  operacionInferida: boolean;
 }
+
+/**
+ * Estado de la operación: el registrado en el dashboard; si no hay registro,
+ * se deduce SOLO de evidencia de ejecución (fecha de desarticulación, o un
+ * estado de la matriz como «desarticulado/neutralizado»). Nunca se asume que
+ * una estructura priorizada fue desarticulada.
+ */
+function situacionOperacion(o: ObjetivoMacri, s: SeguimientoMacri, fechaDesart: Date | null): { operacion: SituacionOperacion; inferida: boolean } {
+  if (s.estadoOperacion) return { operacion: s.estadoOperacion, inferida: false };
+  const e = o.estadoActual.toUpperCase();
+  if (fechaDesart || e.includes('DESARTICUL') || e.includes('NEUTRALIZ')) return { operacion: 'EJECUTADA', inferida: true };
+  if (e.includes('CANCEL')) return { operacion: 'CANCELADA', inferida: true };
+  return { operacion: 'SIN_REGISTRO', inferida: true };
+}
+
+const OPCIONES_OPERACION: EstadoOperacion[] = ['EJECUTADA', 'NO_EJECUTADA', 'CANCELADA', 'PENDIENTE'];
+const etiquetaSituacion = (op: SituacionOperacion) => (op === 'SIN_REGISTRO' ? 'Sin registrar' : ETIQUETA_OPERACION[op]);
 
 // ── Efectividad (antes / después de la fecha final, en las comunas) ───────
 type EstadoAmbito = 'Hubo reducción' | 'Hubo aumento' | 'Sin variación' | 'No evaluable';
@@ -200,9 +223,8 @@ function ambitosImpacto(f: FilaCalculada): { mepoy: AmbitoImpacto | null; zona: 
 }
 
 function textoEfectividad(f: FilaCalculada): string {
-  const e = f.evaluacion;
   const a = ambitosImpacto(f);
-  return concluirImpacto(a.mepoy, a.zona);
+  return resultadoOperacion(f.operacion, a.mepoy, a.zona);
 }
 
 /** Hoja de auditoría: una fila por delito de cada estructura + fila TOTAL. */
@@ -220,6 +242,7 @@ function hojaAuditoria(filas: FilaCalculada[]) {
       e.rangoAntes ? `${fechaCorta(e.rangoAntes[0])} a ${fechaCorta(e.rangoAntes[1])}` : '', e.rangoAntes ? e.diasAntes : '',
       e.rangoDespues ? `${fechaCorta(e.rangoDespues[0])} a ${fechaCorta(e.rangoDespues[1])}` : '', e.rangoDespues ? e.diasDespues : '',
       f.comunas.length ? f.comunas.map((c) => `Comuna ${c}`).join(', ') : 'sin zona'];
+    if (f.operacion !== 'EJECUTADA') { const fila: (string | number)[] = [...comun, f.delitos.map((d) => d.delito).join(', ')]; while (fila.length < enc.length - 1) fila.push(''); fila.push(`No evaluable: ${textoEfectividad(f)} (${etiquetaSituacion(f.operacion)}${f.operacionInferida ? ', deducido' : ''})`); filasX.push(fila); return; }
     if (e.noEvaluable) { const fila: (string | number)[] = [...comun, f.delitos.map((d) => d.delito).join(', ')]; while (fila.length < enc.length - 1) fila.push(''); fila.push(`No evaluable: ${e.noEvaluable}`); filasX.push(fila); return; }
     for (const d of e.delitos) {
       const za = d.zAntes, zd = d.zDespues;
@@ -468,6 +491,29 @@ function PanelImpacto({ f, relacion }: { f: FilaCalculada; relacion: number | nu
 }
 
 /** Zona de injerencia: una o varias comunas (ej. 2, 3 y 6). */
+/** Estado de la operación de desarticulación (columna Fecha de desarticulación). */
+function SelectorOperacion({ f, onChange }: { f: FilaCalculada; onChange: (e: EstadoOperacion | null) => void }) {
+  const h = f.s.historialOperacion?.at(-1);
+  const tono = f.operacion === 'EJECUTADA' ? 'border-emerald-300 text-emerald-800' : f.operacion === 'NO_EJECUTADA' ? 'border-amber-400 bg-amber-50 text-amber-800' : f.operacion === 'CANCELADA' ? 'border-slate-400 text-slate-700' : f.operacion === 'PENDIENTE' ? 'border-sky-300 text-sky-800' : 'border-slate-300 text-slate-500';
+  const historial = (f.s.historialOperacion ?? []).map((c) => `${new Date(c.fecha).toLocaleString('es-CO')} · ${c.por}: ${c.de ? ETIQUETA_OPERACION[c.de] : 'sin registrar'} → ${c.a ? ETIQUETA_OPERACION[c.a] : 'sin registrar'}`).join('\n');
+  return (
+    <div className="mt-1.5 border-t border-[#cfe0f1] pt-1" data-estado-operacion={f.operacion}>
+      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Operación</p>
+      <select
+        value={f.s.estadoOperacion ?? ''}
+        onChange={(e) => onChange((e.target.value || null) as EstadoOperacion | null)}
+        className={`w-[128px] rounded border bg-white px-1 py-0.5 text-[11px] font-semibold ${tono}`}
+        title="Estado de la operación de desarticulación. Solo una operación ejecutada se evalúa en «Impacto en reducción»."
+      >
+        <option value="">{f.operacionInferida && f.operacion !== 'SIN_REGISTRO' ? `Auto · ${ETIQUETA_OPERACION[f.operacion].replace('Operación ', '')}` : 'Sin registrar'}</option>
+        {OPCIONES_OPERACION.map((o) => <option key={o} value={o}>{ETIQUETA_OPERACION[o].replace('Operación ', '').replace(/^./, (c) => c.toUpperCase())}</option>)}
+      </select>
+      {h && <p className="mt-0.5 max-w-[128px] truncate text-[9px] text-slate-500" title={historial}>{new Date(h.fecha).toLocaleDateString('es-CO')} · {h.por}</p>}
+      {f.operacion !== 'EJECUTADA' && f.fechaDesart && f.s.estadoOperacion && <p className="max-w-[128px] text-[9px] leading-tight text-amber-700">Tiene fecha de desarticulación; se conserva, pero no se evalúa impacto.</p>}
+    </div>
+  );
+}
+
 function SelectorComunas({ comunas, texto, onChange }: { comunas: number[]; texto: string; onChange: (c: number[]) => void }) {
   const [abierto, setAbierto] = useState(false);
   const etiqueta = comunas.length === 0 ? (texto || 'Sin zona') : comunas.length === 1 ? `Comuna ${comunas[0]}` : `Comunas ${comunas.join(', ')}`;
@@ -659,7 +705,7 @@ export function Macri() {
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [filtroEstado, setFiltroEstado] = useState<string | null>(null);
-  const [filtroAlerta, setFiltroAlerta] = useState<'vencidos' | 'porVencer' | 'cumplidos' | 'noCumplidos' | 'sinEvaluar' | 'prorroga' | null>(null);
+  const [filtroAlerta, setFiltroAlerta] = useState<'vencidos' | 'porVencer' | 'cumplidos' | 'noCumplidos' | 'sinEvaluar' | 'prorroga' | 'noEjecutadas' | null>(null);
   const [busqueda, setBusqueda] = useState('');
   // Filtros de análisis (sobre campos que ya trae la matriz). No cambian
   // ningún cálculo: solo deciden qué objetivos entran en indicadores,
@@ -697,6 +743,9 @@ export function Macri() {
 
   // Aviso antes de cerrar la pestaña con cambios sin guardar.
   const pendientes = Object.keys(borrador).length;
+  const sesionCuenta = useSesionCuenta();
+  const sesionAdmin = useSesionAdmin();
+  const usuarioActual = sesionCuenta?.sesion?.nombre || sesionCuenta?.sesion?.usuario || (sesionAdmin ? 'Administrador' : 'Dashboard');
   useEffect(() => {
     if (pendientes === 0) return;
     const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
@@ -746,7 +795,14 @@ export function Macri() {
     if (pendientes === 0 || !objetivos) return;
     setGuardando(true); setError(null);
     const ahora = new Date().toISOString();
-    const cambios = Object.values(borrador).map((s) => ({ ...s, actualizadoEn: ahora, actualizadoPor: 'Dashboard' }));
+    // Trazabilidad: quién guardó, y cada cambio de estado de la operación se AGREGA al historial (nunca se borra).
+    const cambios = Object.values(borrador).map((s) => {
+      const previo = seguimiento[s.__id];
+      const antes = previo?.estadoOperacion ?? null, ahoraEstado = s.estadoOperacion ?? null;
+      const historial: CambioOperacion[] = [...(previo?.historialOperacion ?? [])];
+      if (antes !== ahoraEstado) historial.push({ de: antes, a: ahoraEstado, fecha: ahora, por: usuarioActual });
+      return { ...s, historialOperacion: historial, actualizadoEn: ahora, actualizadoPor: usuarioActual };
+    });
     const nuevoSeguimiento = { ...seguimiento };
     for (const c of cambios) nuevoSeguimiento[c.__id] = c;
     try {
@@ -757,7 +813,7 @@ export function Macri() {
         try {
           const clave = pedirClaveSesion('guardar el seguimiento');
           if (!clave) throw new Error(MENSAJE_SIN_CLAVE);
-          await subirSeguimientoSupabase(FUNCION_SUBIR_REGISTROS, clave, cambios, 'Dashboard');
+          await subirSeguimientoSupabase(FUNCION_SUBIR_REGISTROS, clave, cambios, usuarioActual);
           setAviso(`${cambios.length} cambio(s) guardados y sincronizados — todos verán el seguimiento actualizado.`);
         } catch (e) {
           revisarErrorDeClave(e);
@@ -874,7 +930,9 @@ export function Macri() {
         const conAporte = delitos.filter((d) => d.aporte != null);
         const medibles = conAporte.length ? conAporte : delitos;
         const evaluacion = evaluarEstructura(fd, corteT, comunas, base, delitos, enComunas);
+        const sit = situacionOperacion(o, s, fechaDesart);
         return {
+          operacion: sit.operacion, operacionInferida: sit.inferida,
           o, s, zonaTexto, comuna, comunas, fechaRef, evaluacion, fechaDesart, fechaDesartManual: s.fechaDesarticulacion != null, delitos, noMedible,
           sinEquivalente: delitos.length === 0,
           aporteTotal: conAporte.reduce((a, d) => a + (d.aporte ?? 0), 0),
@@ -915,6 +973,7 @@ export function Macri() {
     prorroga: filasFiltradas.filter((f) => f.s.prorroga).length,
     vencidos: filasFiltradas.filter(esVencido).length,
     porVencer: filasFiltradas.filter(esPorVencer).length,
+    noEjecutadas: filasFiltradas.filter((f) => f.operacion === 'NO_EJECUTADA').length,
   }), [filasFiltradas]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visibles = useMemo(() => {
@@ -927,14 +986,15 @@ export function Macri() {
       if (filtroAlerta === 'noCumplidos' && f.s.seCumple !== 'NO') return false;
       if (filtroAlerta === 'sinEvaluar' && f.s.seCumple != null) return false;
       if (filtroAlerta === 'prorroga' && !f.s.prorroga) return false;
+      if (filtroAlerta === 'noEjecutadas' && f.operacion !== 'NO_EJECUTADA') return false;
       if (q && ![f.o.nombreObjetivo, f.o.grupo, f.o.delitoPrincipal, f.o.estrategia, f.zonaTexto].some((v) => v.toLowerCase().includes(q))) return false;
       return true;
     });
   }, [filasFiltradas, filtroEstado, filtroAlerta, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function descargarExcel() {
-    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO MEPOY (%)', 'IMPACTO ZONA (%)', 'FECHA DE DESARTICULACIÓN', 'MEPOY: AÑO ACTUAL vs ANTERIOR', 'ZONA: AÑO ACTUAL vs ANTERIOR', 'MEPOY: ¿REDUCCIÓN?', 'ZONA: ¿REDUCCIÓN?', 'RESULTADO DE LA EVALUACIÓN'];
-    const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', '', '', ''];
+    const enc1 = ['FECHA FINAL', 'ESTADO ACTUAL', 'GRUPO', 'NOMBRE OBJETIVO', 'DELITO PRINCIPAL', 'ESTRATEGIA', 'SE CUMPLE', '', 'PRÓRROGA', 'ZONA INJERENCIA', 'DELICTIVIDAD MEPOY', 'DELITOS COMUNA', 'APORTE EN CASOS', 'IMPACTO MEPOY (%)', 'IMPACTO ZONA (%)', 'FECHA DE DESARTICULACIÓN', 'MEPOY: AÑO ACTUAL vs ANTERIOR', 'ZONA: AÑO ACTUAL vs ANTERIOR', 'MEPOY: ¿REDUCCIÓN?', 'ZONA: ¿REDUCCIÓN?', 'RESULTADO DE LA EVALUACIÓN', 'ESTADO DE LA OPERACIÓN', 'ÚLTIMO CAMBIO DE ESTADO'];
+    const enc2 = ['', '', '', '', '', '', 'SI', 'NO', 'X', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
     const datos = visibles.map((f) => [
       fechaCorta(f.o.fechaFinal), f.o.estadoActual, f.o.grupo, f.o.nombreObjetivo, f.o.delitoPrincipalTexto, f.o.estrategia,
       f.s.seCumple === 'SI' ? 'X' : '', f.s.seCumple === 'NO' ? 'X' : '', f.s.prorroga ? 'X' : '', f.zonaTexto,
@@ -943,18 +1003,22 @@ export function Macri() {
       f.s.aporte,
       ...(() => {
         const { mepoy: m, zona: z } = ambitosImpacto(f);
+        const h = f.s.historialOperacion?.at(-1);
+        const op = [etiquetaSituacion(f.operacion) + (f.operacionInferida && f.operacion !== 'SIN_REGISTRO' ? ' (deducido)' : ''), h ? `${new Date(h.fecha).toLocaleString('es-CO')} · ${h.por}` : ''];
+        // Sin operación ejecutada: sin porcentajes ni veredicto de reducción.
         const imp = (a: AmbitoImpacto | null) => (a && a.aporte > 0 && a.total > 0 ? pct(a.aporte, a.total) : '');
         const comp = (a: AmbitoImpacto | null) => (a ? `${a.anio}: ${a.total} · ${a.anio - 1}: ${a.anterior}${a.anterior > 0 ? ` (${textoVar(((a.total - a.anterior) / a.anterior) * 100)})` : ''}` : '');
         const red = (a: AmbitoImpacto | null) => (!a || a.anterior === 0 ? 'No evaluable' : a.total < a.anterior ? 'Se evidencia reducción' : a.total > a.anterior ? 'No se evidencia reducción' : 'Sin variación');
-        return [imp(m), imp(z), fechaCorta(f.fechaDesart), comp(m), comp(z), red(m), red(z), textoEfectividad(f)];
+        if (f.operacion !== 'EJECUTADA') return ['', '', fechaCorta(f.fechaDesart), comp(m), comp(z), 'No evaluable', 'No evaluable', textoEfectividad(f), ...op];
+        return [imp(m), imp(z), fechaCorta(f.fechaDesart), comp(m), comp(z), red(m), red(z), textoEfectividad(f), ...op];
       })(),
     ]);
     const hoja = XLSX.utils.aoa_to_sheet([enc1, enc2, ...datos]);
     hoja['!merges'] = [
-      ...[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
+      ...[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map((c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
       { s: { r: 0, c: 6 }, e: { r: 0, c: 7 } },
     ];
-    hoja['!cols'] = [12, 20, 10, 24, 40, 12, 5, 5, 9, 16, 22, 22, 22, 14, 12, 12, 18, 18, 12, 12, 34].map((wch) => ({ wch }));
+    hoja['!cols'] = [12, 20, 10, 24, 40, 12, 5, 5, 9, 16, 22, 22, 22, 14, 12, 12, 18, 18, 12, 12, 34, 22, 30].map((wch) => ({ wch }));
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, 'Seguimiento GIOC');
     XLSX.utils.book_append_sheet(libro, hojaAuditoria(visibles), 'Auditoría impacto');
@@ -989,6 +1053,7 @@ export function Macri() {
       ['prorroga', 'Con prórroga', indicadores.prorroga, <Hourglass key="i" size={22} />, 'bg-amber-50 border-amber-100', 'bg-amber-500 text-white', 'text-amber-600'],
       ['porVencer', `Vence ≤ ${DIAS_ALERTA} días`, indicadores.porVencer, <CalendarClock key="i" size={22} />, 'bg-violet-50 border-violet-100', 'bg-violet-500 text-white', 'text-violet-700'],
       ['vencidos', 'Vencidos', indicadores.vencidos, <AlertTriangle key="i" size={22} />, 'bg-rose-50 border-rose-100', 'bg-rose-500 text-white', 'text-rose-600'],
+      ['noEjecutadas', 'Op. no ejecutada', indicadores.noEjecutadas, <Ban key="i" size={22} />, 'bg-amber-50 border-amber-200', 'bg-amber-500 text-white', 'text-amber-700'],
     ] as const).map(([clave, titulo, n, icono, tono, tile, numero]) => ({
       clave, titulo, n, icono, tono, tile, numero,
       activa: filtroAlerta === clave,
@@ -1252,6 +1317,8 @@ export function Macri() {
                             {f.fechaDesartManual && f.o.fechaDesarticulacion && aISO(f.o.fechaDesarticulacion) !== aISO(f.fechaDesart) && <> · matriz: {fechaCorta(f.o.fechaDesarticulacion)}</>}
                           </p>
                           {f.fechaDesartManual && f.o.fechaDesarticulacion && <button type="button" onClick={() => editar(f.o, { fechaDesarticulacion: null })} className="text-[9.5px] font-semibold text-[#2f7de1] hover:underline">usar la de la matriz</button>}
+                          {/* Estado de la operación: un solo valor (no puede quedar ejecutada y no ejecutada a la vez). */}
+                          <SelectorOperacion f={f} onChange={(estado) => editar(f.o, { estadoOperacion: estado })} />
                         </td>
                         <td className="px-2 py-2"><span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${colorEstado(f.o.estadoActual)}`}>{f.o.estadoActual}</span></td>
                         {visible('grupo') && <td className="px-2 py-2 font-semibold text-slate-600">{f.o.grupo}</td>}
@@ -1291,8 +1358,9 @@ export function Macri() {
                         {visible('aporte') && <td className="px-1 py-1"><CeldaAporte valor={f.s.aporte} delitoPrincipal={delitoDashboard(f.o.delitoPrincipal)} onChange={(v) => editar(f.o, { aporte: v })} /></td>}
                         {visible('impacto') && (
                           <td className="px-2 py-2 text-center">
-                            {relacion != null || f.delitos.length > 0 ? (
+                            {f.operacion !== 'EJECUTADA' || relacion != null || f.delitos.length > 0 ? (
                               <ImpactoMacri
+                                operacion={f.operacion}
                                 {...ambitosImpacto(f)}
                                 zonaTexto={f.comunas.length > 1 ? `Comunas ${f.comunas.join(', ')}` : f.comunas.length ? `Comuna ${f.comunas[0]}` : 'Sin zona registrada'}
                                 nota={f.periodoActual && f.periodoAnterior ? `${fechaCorta(f.periodoActual[0])} – ${fechaCorta(f.periodoActual[1])} vs. mismo periodo ${f.periodoAnterior[1].getFullYear()}` : null}

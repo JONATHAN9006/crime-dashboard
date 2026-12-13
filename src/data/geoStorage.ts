@@ -72,6 +72,9 @@ export interface CapaGeografica {
   estilosElemento?: Record<string, EstiloElemento>;
   // Capa compartida con los demás equipos a través del servidor central
   // (ver geoSync.ts). Sin estos campos = la capa solo existe en este equipo.
+  // Grupo del gestor de capas elegido por el usuario (sin valor = se deduce del nombre).
+  // El ORDEN del arreglo de capas es el orden del gestor y de dibujo. Es de cada equipo.
+  grupo?: 'policial' | 'territorial' | 'contexto' | 'personalizada' | null;
   compartida?: boolean;
   versionCompartida?: string;
   partesCompartidas?: number;

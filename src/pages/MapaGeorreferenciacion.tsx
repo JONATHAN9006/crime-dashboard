@@ -9,7 +9,7 @@ import {
   AlertCircle, FileUp, Layers, MapPin, Trash2, Eye, EyeOff, Palette, Info, X, User, Maximize2, Minimize2, Download, Cloud,
   Map as MapIcon, CalendarDays, Database, Clock, RefreshCw, LocateFixed, FolderOpen, ListChecks, Home, RotateCcw,
   SlidersHorizontal, ChevronDown, ChevronRight, ShieldAlert, Shield, ClipboardList, Target, FileText, Crosshair,
-  Scale, Sparkles, ChartColumn, Landmark, Search, ChevronsLeft, ChevronsRight, MoreHorizontal, Settings2, Globe2, Filter, Flame, Building2, MapPinned, Navigation2,
+  Scale, Sparkles, ChartColumn, Landmark, Search, ChevronsLeft, ChevronsRight, MoreHorizontal, Settings2, Globe2, Filter, Flame, Building2, MapPinned, Navigation2, GripVertical, ArrowUp, ArrowDown,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { Card } from '../components/ui/Card';
@@ -2690,6 +2690,7 @@ function MapaGeorreferenciacionContenido() {
 
   type GrupoCapa = 'policial' | 'territorial' | 'contexto' | 'personalizada';
   const grupoDeCapa = (c: CapaGeografica): GrupoCapa => {
+    if (c.grupo) return c.grupo;
     const n = normalizar(c.nombre).replace(/[_-]/g, ' ');
     if (c.dimension === 'estacion' || c.dimension === 'cuadrante' || /ESTACION|\bCAI\b|CUADRANT|ZONAS? (DE )?ATENCION|JURIS|POLICIA|MEPOY/.test(n)) return 'policial';
     if (c.dimension === 'barrioHecho' || /MUNICIP|COMUNA|BARRIO|LIMITE|VEREDA|CORREGIM|PERIMETRO|URBAN|RURAL|DEPARTAMENT|MANZANA|SECTOR|LOCALIDAD/.test(n)) return 'territorial';
@@ -2724,6 +2725,39 @@ function MapaGeorreferenciacionContenido() {
   const coincideGestor = (nombre: string) => !filtroGestor.trim() || normalizar(nombre).includes(normalizar(filtroGestor));
   const alternarGrupo = (id: string) => setGruposCerrados((prev) => ({ ...prev, [id]: !prev[id] }));
   const todosLosGrupos = ['eventos', ...GRUPOS_GESTOR.map((g) => g.id)];
+
+  // ── Ordenar / mover capas en el gestor ──
+  // El orden del gestor es el orden de dibujo: la capa de ARRIBA en la lista
+  // se dibuja ENCIMA. Se puede arrastrar (asa ⋮⋮), subir/bajar, o pasar a
+  // otro grupo. Se guarda en este equipo, como los colores.
+  const [capaArrastrada, setCapaArrastrada] = useState<string | null>(null);
+  const [destinoArrastre, setDestinoArrastre] = useState<string | null>(null);
+  function reubicarCapa(id: string, grupo: GrupoCapa, antesDe: string | null) {
+    const capa = capas.find((c) => c.id === id);
+    if (!capa || id === antesDe) return;
+    const movida = grupoDeCapa(capa) === grupo ? capa : { ...capa, grupo };
+    const resto = capas.filter((c) => c.id !== id);
+    let i = antesDe ? resto.findIndex((c) => c.id === antesDe) : -1;
+    if (i < 0) { let ultimo = -1; resto.forEach((c, k) => { if (grupoDeCapa(c) === grupo) ultimo = k; }); i = ultimo >= 0 ? ultimo + 1 : resto.length; }
+    resto.splice(i, 0, movida);
+    persistir(resto);
+  }
+  function moverCapaEnGrupo(capa: CapaGeografica, paso: -1 | 1) {
+    const g = grupoDeCapa(capa);
+    const lista = capasPorGrupo[g];
+    const i = lista.findIndex((c) => c.id === capa.id);
+    if (paso < 0 && i > 0) reubicarCapa(capa.id, g, lista[i - 1].id);
+    if (paso > 0 && i >= 0 && i < lista.length - 1) reubicarCapa(capa.id, g, lista[i + 2]?.id ?? null);
+  }
+  const soltarEn = (grupo: GrupoCapa, antesDe: string | null) => (e: React.DragEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const id = capaArrastrada ?? e.dataTransfer.getData('text/plain');
+    setCapaArrastrada(null); setDestinoArrastre(null);
+    if (id) reubicarCapa(id, grupo, antesDe);
+  };
+  // Orden de dibujo: grupos en el orden del gestor y, dentro, de arriba (encima) hacia abajo.
+  const capasOrdenDibujo = GRUPOS_GESTOR.flatMap((g) => capasPorGrupo[g.id]).filter((c) => c.visible).reverse();
+  const firmaOrdenDibujo = capasOrdenDibujo.map((c) => c.id).join('>');
 
   // Buscador de ubicación: nombres reales de las geometrías cargadas
   // (barrios, CAI, estaciones, zonas, comunas, municipios…).
@@ -3001,7 +3035,13 @@ function MapaGeorreferenciacionContenido() {
                 const cerrado = gruposCerrados[g.id];
                 const visibles = capasPorGrupo[g.id].filter((c) => c.visible).length;
                 return (
-                  <section key={g.id} className="mb-2 overflow-hidden rounded-xl border border-slate-200">
+                  <section
+                    key={g.id}
+                    className={clsx('mb-2 overflow-hidden rounded-xl border transition-colors', capaArrastrada && destinoArrastre === `grupo:${g.id}` ? 'border-[#116762] ring-2 ring-[#116762]/25' : 'border-slate-200')}
+                    onDragOver={capaArrastrada && !soloLectura ? (e) => { e.preventDefault(); if (destinoArrastre !== `grupo:${g.id}`) setDestinoArrastre(`grupo:${g.id}`); } : undefined}
+                    onDragLeave={capaArrastrada ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDestinoArrastre(null); } : undefined}
+                    onDrop={capaArrastrada && !soloLectura ? soltarEn(g.id, null) : undefined}
+                  >
                     <button type="button" onClick={() => alternarGrupo(g.id)} aria-expanded={!cerrado} className="flex w-full items-center gap-2 bg-slate-50 px-2.5 py-2 text-left hover:bg-slate-100">
                       <span style={{ color: g.color }}>{g.icono}</span>
                       <span className="flex-1 text-[13px] font-bold text-[#10233f]">{g.titulo} <span className="font-semibold text-slate-400">({capasPorGrupo[g.id].length + (g.id === 'personalizada' && capaArchivoGeorreferenciado.archivo ? 1 : 0)})</span></span>
@@ -3011,12 +3051,28 @@ function MapaGeorreferenciacionContenido() {
                     {!cerrado && (
                       <div className="space-y-0.5 px-1 py-1">
                         {lista.length === 0 && !esTemporal && <p className="px-1.5 py-1 text-[11px] text-slate-400">{filtroGestor ? 'Sin coincidencias.' : 'Sin capas en este grupo.'}</p>}
-                        {lista.map((capa) => {
+                        {lista.map((capa, posEnGrupo) => {
                           const detectado = camposUnionAutoDetectados.get(capa.id);
                           const menu = menuCapaAbierto === capa.id;
+                          const ordenable = !soloLectura && !filtroGestor.trim();
                           return (
-                            <div key={capa.id} className="relative">
+                            <div
+                              key={capa.id}
+                              className={clsx('relative rounded-md transition-[box-shadow,opacity]', capaArrastrada === capa.id && 'opacity-50', capaArrastrada && capaArrastrada !== capa.id && destinoArrastre === `capa:${capa.id}` && 'shadow-[inset_0_2px_0_#116762]')}
+                              onDragOver={ordenable && capaArrastrada ? (e) => { e.preventDefault(); e.stopPropagation(); if (destinoArrastre !== `capa:${capa.id}`) setDestinoArrastre(`capa:${capa.id}`); } : undefined}
+                              onDrop={ordenable && capaArrastrada ? soltarEn(g.id, capa.id) : undefined}
+                            >
                               <div className="group flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-slate-50">
+                                {ordenable && (
+                                  <span
+                                    draggable
+                                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', capa.id); setCapaArrastrada(capa.id); }}
+                                    onDragEnd={() => { setCapaArrastrada(null); setDestinoArrastre(null); }}
+                                    title="Arrastre para ordenar o pasar a otro grupo (la de arriba se dibuja encima)"
+                                    aria-label={`Mover ${capa.nombre}`}
+                                    className="-ml-1 shrink-0 cursor-grab touch-none text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+                                  ><GripVertical size={13} /></span>
+                                )}
                                 <input type="checkbox" className="h-3.5 w-3.5 shrink-0 accent-[#116762]" checked={capa.visible} onChange={(e) => actualizarCapa(capa.id, { visible: e.target.checked })} aria-label={`Mostrar ${capa.nombre}`} />
                                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm border" style={{ borderColor: g.color, background: capa.visible ? `${g.color}33` : 'transparent' }} />
                                 <button type="button" onClick={() => actualizarCapa(capa.id, { visible: !capa.visible })} className="min-w-0 flex-1 truncate text-left text-[12.5px] text-[#10233f]" title={`${capa.nombre} · ${tipoGeometria(capa)} · ${formatNumero(contarFeatures(capa.geojson))} elementos`}>{capa.nombre}</button>
@@ -3048,6 +3104,8 @@ function MapaGeorreferenciacionContenido() {
                                   />
                                   <div className="flex flex-wrap gap-1">
                                     <button type="button" onClick={() => { acercarACapa(capa.geojson); setMenuCapaAbierto(null); }} className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-[#10233f] hover:bg-[#f1f8f6]"><LocateFixed size={12} /> Acercar</button>
+                                    {!soloLectura && <button type="button" disabled={posEnGrupo === 0} onClick={() => moverCapaEnGrupo(capa, -1)} title="Subir (se dibuja más encima)" className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-[#10233f] hover:bg-[#f1f8f6] disabled:opacity-40"><ArrowUp size={12} /> Subir</button>}
+                                    {!soloLectura && <button type="button" disabled={posEnGrupo === lista.length - 1} onClick={() => moverCapaEnGrupo(capa, 1)} title="Bajar (se dibuja más abajo)" className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-[#10233f] hover:bg-[#f1f8f6] disabled:opacity-40"><ArrowDown size={12} /> Bajar</button>}
                                     {!capa.compartida && hayServidorParaCapas() && !soloLectura && (
                                       <button type="button" disabled={compartiendo != null} onClick={() => compartirCapa(capa)} className="flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"><Cloud size={12} /> {compartiendo === capa.id ? 'Subiendo…' : 'Compartir'}</button>
                                     )}
@@ -3055,6 +3113,14 @@ function MapaGeorreferenciacionContenido() {
                                       <button type="button" onClick={() => { quitarCapa(capa.id); setMenuCapaAbierto(null); }} className="flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2 py-0.5 font-semibold text-rose-600 hover:bg-rose-50"><Trash2 size={12} /> Retirar</button>
                                     )}
                                   </div>
+                                  {!soloLectura && (
+                                    <label className="block text-slate-500">
+                                      Grupo del gestor
+                                      <select value={g.id} onChange={(e) => reubicarCapa(capa.id, e.target.value as GrupoCapa, null)} className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-[11.5px] text-[#10233f]">
+                                        {GRUPOS_GESTOR.map((x) => <option key={x.id} value={x.id}>{x.titulo}</option>)}
+                                      </select>
+                                    </label>
+                                  )}
                                   {!soloLectura && (
                                     <label className="block text-slate-500">
                                       Campo que nombra la capa
@@ -3414,7 +3480,7 @@ function MapaGeorreferenciacionContenido() {
                 <TileLayer key="hib-lugares" url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}" maxNativeZoom={19} maxZoom={20} />
               </>
             )}
-            {capas.filter((c) => c.visible).map((capa) => {
+            {capasOrdenDibujo.map((capa) => {
               const conteos = capa.dimension ? conteosPorDimension[capa.dimension] : null;
               const datosCapa = geojsonEnPantalla.get(capa.id) ?? capa.geojson;
               const maxCasos = conteos ? maxDe([...Array.from(conteos.values()), 0]) : 0;
@@ -3440,7 +3506,7 @@ function MapaGeorreferenciacionContenido() {
 
               return (
                 <GeoJSONLayer
-                  key={`${capa.id}-${[...barriosElegidosNorm].join('|')}-${capa.colorearPorCasos}-${capa.campoUnion}-${camposUnionAutoDetectados.get(capa.id)}-${capa.dimension}-${filteredRecords.length}-${zonaSeleccionada?.capaId ?? ''}:${zonaSeleccionada?.nombre ?? ''}-${filters.cai.join(',')}-${filters.estacion.join(',')}-${filters.cuadrante.join(',')}-${opacidades.poligono}-${JSON.stringify(coloresCai)}-${colorearZonasPorCai}-${capa.color ?? ''}-${capa.opacidad ?? ''}-${JSON.stringify(capa.estilosElemento ?? {})}`}
+                  key={`${firmaOrdenDibujo}|${capa.id}-${[...barriosElegidosNorm].join('|')}-${capa.colorearPorCasos}-${capa.campoUnion}-${camposUnionAutoDetectados.get(capa.id)}-${capa.dimension}-${filteredRecords.length}-${zonaSeleccionada?.capaId ?? ''}:${zonaSeleccionada?.nombre ?? ''}-${filters.cai.join(',')}-${filters.estacion.join(',')}-${filters.cuadrante.join(',')}-${opacidades.poligono}-${JSON.stringify(coloresCai)}-${colorearZonasPorCai}-${capa.color ?? ''}-${capa.opacidad ?? ''}-${JSON.stringify(capa.estilosElemento ?? {})}`}
                   data={datosCapa as any}
                   style={estiloFeature}
                   onEachFeature={onEachFeature}
@@ -4222,24 +4288,39 @@ function Deslizador({ texto, valor, onChange }: { texto: string; valor: number; 
   );
 }
 
-/** Nombre de cada polígono de las capas visibles, sobre el mapa (solo capas con pocas zonas, para no saturar). */
+/**
+ * Nombre de cada zona de las capas visibles, sobre el mapa. UNA etiqueta por
+ * nombre (si una zona —p. ej. un CAI— viene partida en varios polígonos, el
+ * nombre va en la parte más grande), y solo en capas con pocas zonas
+ * distintas (≤ 40), para no saturar. Antes se contaban polígonos y no
+ * nombres: una capa de CAI con más de 40 partes se quedaba sin nombres.
+ */
 function EtiquetasZonas({ capas, camposUnion, satelital }: { capas: CapaGeografica[]; camposUnion: Map<string, string | null>; satelital: boolean }) {
   const etiquetas = useMemo(() => {
     const lista: { clave: string; nombre: string; pos: [number, number] }[] = [];
     for (const capa of capas) {
       const features = extraerFeatures(capa.geojson);
-      if (features.length === 0 || features.length > 40) continue;
+      if (features.length === 0) continue;
       const campo = camposUnion.get(capa.id) ?? capa.campoUnion ?? null;
-      features.forEach((f: any, i: number) => {
+      const porNombre = new Map<string, { area: number; pos: [number, number] }>();
+      let demasiadas = false;
+      for (const f of features as any[]) {
         const props = f?.properties ?? {};
-        const v = campo && props[campo] != null ? props[campo] : Object.entries(props).find(([k]) => /NOMBRE|NOM_|ESTACION|ZONA|CAI|COMUNA|BARRIO|NAME/i.test(k))?.[1];
+        const v = campo && props[campo] != null && String(props[campo]).trim() !== '' ? props[campo] : Object.entries(props).find(([k, x]) => /NOMBRE|NOM_|ESTACION|ZONA|CAI|COMUNA|BARRIO|NAME/i.test(k) && String(x ?? '').trim() !== '')?.[1];
         const nombre = String(v ?? '').trim();
-        if (!nombre) return;
+        if (!nombre) continue;
         try {
-          const c = L.geoJSON(f).getBounds().getCenter();
-          lista.push({ clave: `${capa.id}-${i}`, nombre, pos: [c.lat, c.lng] });
+          const b = L.geoJSON(f).getBounds();
+          if (!b.isValid()) continue;
+          const area = Math.abs((b.getNorth() - b.getSouth()) * (b.getEast() - b.getWest()));
+          const c = b.getCenter();
+          const previo = porNombre.get(nombre);
+          if (!previo || area > previo.area) porNombre.set(nombre, { area, pos: [c.lat, c.lng] });
+          if (porNombre.size > 40) { demasiadas = true; break; }
         } catch { /* geometría inválida */ }
-      });
+      }
+      if (demasiadas) continue;
+      for (const [nombre, d] of porNombre) lista.push({ clave: `${capa.id}-${nombre}`, nombre, pos: d.pos });
     }
     return lista;
   }, [capas, camposUnion]);

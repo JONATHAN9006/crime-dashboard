@@ -1,4 +1,5 @@
-import { ArrowBigDown, ArrowBigUp, Equal, MapPin, ShieldCheck, Target } from 'lucide-react';
+import { AlertTriangle, ArrowBigDown, ArrowBigUp, Ban, Clock, Equal, HelpCircle, MapPin, ShieldCheck, Target } from 'lucide-react';
+import type { EstadoOperacion } from '../../data/macriStorage';
 import { formatDecimal, formatNumero } from '../../utils/aggregations';
 
 /** Datos de un ámbito (MEPOY o zona) para la tarjeta de impacto. */
@@ -19,6 +20,41 @@ export type Conclusion =
   | 'REDUCCIÓN EN LA ZONA, SIN REDUCCIÓN EN MEPOY'
   | 'NO SE EVIDENCIA REDUCCIÓN'
   | 'NO EVALUABLE';
+
+/**
+ * Situación de la operación para el impacto. Solo una operación EJECUTADA se
+ * evalúa (cálculo de siempre); las demás no son «sin reducción»: no hubo
+ * intervención que permita evaluar el impacto.
+ */
+export type SituacionOperacion = EstadoOperacion | 'SIN_REGISTRO';
+
+const NO_EVALUADA: Record<Exclude<SituacionOperacion, 'EJECUTADA'>, { titulo: string; sub: string; explicacion: string; caja: string; aviso: string; Icono: typeof Ban }> = {
+  NO_EJECUTADA: {
+    titulo: 'OPERACIÓN NO EJECUTADA', sub: 'Sin evaluación de impacto delictivo',
+    explicacion: 'La operación de desarticulación no se realizó; por tanto, no es posible evaluar su impacto en el comportamiento delictivo.',
+    caja: 'border-amber-300 bg-amber-50', aviso: 'bg-amber-500 text-white', Icono: AlertTriangle,
+  },
+  CANCELADA: {
+    titulo: 'OPERACIÓN CANCELADA', sub: 'Sin evaluación de impacto delictivo',
+    explicacion: 'La operación de desarticulación fue cancelada; por tanto, no es posible evaluar su impacto en el comportamiento delictivo.',
+    caja: 'border-slate-300 bg-slate-50', aviso: 'bg-slate-600 text-white', Icono: Ban,
+  },
+  PENDIENTE: {
+    titulo: 'OPERACIÓN PENDIENTE', sub: 'Impacto aún no evaluable',
+    explicacion: 'La operación de desarticulación todavía no se ha realizado; el impacto se evaluará cuando se registre como ejecutada.',
+    caja: 'border-sky-200 bg-sky-50', aviso: 'bg-[#0f5f8f] text-white', Icono: Clock,
+  },
+  SIN_REGISTRO: {
+    titulo: 'INFORMACIÓN INSUFICIENTE', sub: 'Registre el estado de la operación',
+    explicacion: 'No hay fecha de desarticulación ni estado de la operación registrados; no se asume que la estructura fue desarticulada.',
+    caja: 'border-slate-200 bg-slate-50', aviso: 'bg-slate-400 text-white', Icono: HelpCircle,
+  },
+};
+
+/** Texto de resultado para tablas y Excel, según la situación de la operación. */
+export function resultadoOperacion(op: SituacionOperacion, m: AmbitoImpacto | null, z: AmbitoImpacto | null): string {
+  return op === 'EJECUTADA' ? concluir(m, z) : `${NO_EVALUADA[op].titulo} — NO EVALUABLE`;
+}
 
 /** Variación % = ((actual − anterior) / anterior) × 100; null si el anterior es cero. */
 export function variacionPct(anterior: number, actual: number): number | null {
@@ -88,9 +124,12 @@ function Tarjeta({ titulo, subtitulo, icono, a }: { titulo: string; subtitulo: s
  * estructura sobre el total del delito (MEPOY y zona de injerencia) y si el
  * delito muestra reducción. Describe lo observado; no atribuye causalidad.
  */
-export function ImpactoMacri({ mepoy, zona, zonaTexto, nota }: {
+export function ImpactoMacri({ mepoy, zona, zonaTexto, nota, operacion = 'EJECUTADA' }: {
   mepoy: AmbitoImpacto | null; zona: AmbitoImpacto | null; zonaTexto: string; nota: string | null;
+  /** Solo EJECUTADA muestra el impacto; las demás, el aviso neutral sin evaluación. */
+  operacion?: SituacionOperacion;
 }) {
+  if (operacion !== 'EJECUTADA') return <ImpactoNoEvaluado situacion={operacion} zonaTexto={zonaTexto} />;
   const c = concluir(mepoy, zona);
   const franja = c === 'SÍ SE EVIDENCIA REDUCCIÓN EN AMBOS ÁMBITOS' ? 'from-emerald-600 to-emerald-500'
     : c === 'NO SE EVIDENCIA REDUCCIÓN' ? 'from-rose-600 to-rose-500'
@@ -107,6 +146,39 @@ export function ImpactoMacri({ mepoy, zona, zonaTexto, nota }: {
         <p className="text-[11px] font-extrabold leading-tight tracking-wide">{c}</p>
       </div>
       {nota && <p className="mt-0.5 text-[9.5px] leading-tight text-slate-500">{nota}</p>}
+    </div>
+  );
+}
+
+/** Diseño neutral cuando no hubo operación ejecutada: sin porcentajes ni veredicto de reducción. */
+function ImpactoNoEvaluado({ situacion, zonaTexto }: { situacion: Exclude<SituacionOperacion, 'EJECUTADA'>; zonaTexto: string }) {
+  const t = NO_EVALUADA[situacion];
+  const ambito = (titulo: string, subtitulo: string, icono: React.ReactNode) => (
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="flex items-center gap-1.5 bg-slate-500 px-2 py-1 text-white">
+        <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-white/15">{icono}</span>
+        <div className="min-w-0 text-left leading-tight">
+          <p className="whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wide">{titulo}</p>
+          <p className="truncate text-[9.5px] text-white/80">{subtitulo}</p>
+        </div>
+      </div>
+      <p className="bg-slate-50 py-1.5 text-[11px] font-extrabold tracking-wide text-slate-500">NO EVALUABLE</p>
+    </div>
+  );
+  return (
+    <div className={`w-[300px] rounded-xl border-2 p-1.5 text-center ${t.caja}`} data-efectividad={t.titulo} data-operacion={situacion}>
+      <div className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 shadow-sm ${t.aviso}`}>
+        <t.Icono size={15} className="shrink-0" />
+        <div className="leading-tight">
+          <p className="text-[11.5px] font-extrabold tracking-wide">{t.titulo}</p>
+          <p className="text-[9.5px] font-semibold opacity-90">{t.sub}</p>
+        </div>
+      </div>
+      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+        {ambito('MEPOY general', 'Toda la jurisdicción', <Target size={12} />)}
+        {ambito('Zona injerencia', zonaTexto, <MapPin size={12} />)}
+      </div>
+      <p className="mt-1 text-[9.5px] leading-snug text-slate-600">{t.explicacion}</p>
     </div>
   );
 }
