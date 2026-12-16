@@ -356,7 +356,10 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
           tickFormatter={(v: string) => (data.length > 9 && typeof v === 'string' && /^[A-Za-zÁÉÍÓÚáéíóúñ]+$/.test(v) && anchoGrafica > 0 && anchoGrafica / data.length < 62 ? v.slice(0, 3) : v)}
         />
         <YAxis domain={[0, (max: number) => Math.ceil(max * 1.18)]} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={{ stroke: '#e2e8f0' }} width={40} />
-        <Tooltip contentStyle={{ borderRadius: 8, fontSize: 13, border: '1px solid #e2e8f0' }} />
+        {/* Con los números visibles sobre cada punto no se muestra el recuadro
+            flotante al pasar el mouse (tapaba la gráfica). Solo queda en series
+            largas, donde los números no se dibujan y es la única forma de ver el valor. */}
+        {!mostrar && <Tooltip contentStyle={{ borderRadius: 8, fontSize: 13, border: '1px solid #e2e8f0' }} />}
         <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
         {mostrarLineaTendencia && (
           <Line
