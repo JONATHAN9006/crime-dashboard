@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend, usePlotArea, useXAxisScale, useYAxisScale } from 'recharts';
 import { formatNumero } from '../../utils/aggregations';
 
@@ -42,12 +43,19 @@ const OFFSET_NORMAL_PX = 16;
  * calculada a partir de la posición Y real de cada punto (nunca un
  * desplazamiento fijo igual para todos los meses).
  */
-function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
+/** Desplazamiento manual (px) de cada número, por «mes|serie». */
+type Desplazamientos = Record<string, { dx: number; dy: number }>;
+
+function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, desplazamientos, onMover }: {
   data: Record<string, any>[];
   xKey: string;
   seriesKeys: string[];
   seriesColors: (i: number) => string;
+  /** El usuario puede arrastrar cada número; la descarga copia lo que se ve. */
+  desplazamientos: Desplazamientos;
+  onMover: (clave: string, dx: number, dy: number) => void;
 }) {
+  const arrastre = useRef<{ clave: string; x0: number; y0: number; dx0: number; dy0: number; escala: number } | null>(null);
   const xScale = useXAxisScale();
   const yScale = useYAxisScale();
   if (!xScale || !yScale) return null;
@@ -63,7 +71,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
   const limiteInferior = rangoY ? Math.max(rangoY[0], rangoY[1]) - MARGEN_BORDE_PX : Infinity;
   const dentroDelArea = (y: number) => Math.min(Math.max(y, limiteSuperior), limiteInferior);
 
-  const etiquetas: { x: number; y: number; texto: string; color: string; key: string }[] = [];
+  const etiquetas: { x: number; y: number; texto: string; color: string; key: string; clave?: string }[] = [];
 
   data.forEach((fila, indiceFila) => {
     const x = xScale(fila[xKey]);
@@ -93,7 +101,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
 
     if (puntos.length === 1) {
       const p = puntos[0];
-      etiquetas.push({ x, y: dentroDelArea(p.yPunto + p.direccion * OFFSET_NORMAL_PX), texto: formatNumero(p.valor), color: p.color, key: `${indiceFila}-${p.key}` });
+      etiquetas.push({ x, y: dentroDelArea(p.yPunto + p.direccion * OFFSET_NORMAL_PX), texto: formatNumero(p.valor), color: p.color, key: `${indiceFila}-${p.key}`, clave: `${fila[xKey]}|${p.key}` });
       return;
     }
 
@@ -129,7 +137,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
       }
     }
     ordenados.forEach((p) => {
-      etiquetas.push({ x, y: dentroDelArea(p.yEtiqueta), texto: formatNumero(p.valor), color: p.color, key: `${indiceFila}-${p.key}` });
+      etiquetas.push({ x, y: dentroDelArea(p.yEtiqueta), texto: formatNumero(p.valor), color: p.color, key: `${indiceFila}-${p.key}`, clave: `${fila[xKey]}|${p.key}` });
     });
   });
 
@@ -143,7 +151,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
 
   return (
     <g>
-      {etiquetas.map((e) => (
+      {etiquetas.map((e) => { const d = desplazamientos[e.clave ?? ''] ?? { dx: 0, dy: 0 }; return (
         // paintOrder="stroke": el contorno blanco se dibuja ANTES que el
         // relleno de color — así queda como un halo detrás del número. Esto
         // resuelve de raíz el problema de que una línea (2025 o 2026) pase
@@ -154,8 +162,25 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
         // detrás del texto y el número se lee limpio siempre.
         <text
           key={e.key}
-          x={e.x}
-          y={e.y}
+          x={e.x + d.dx}
+          y={e.y + d.dy}
+          // Arrastrable: el número queda donde el usuario lo suelte, y la
+          // descarga (que copia el SVG/DOM tal cual) lo conserva ahí.
+          style={{ cursor: arrastre.current?.clave === e.clave ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none' }}
+          onPointerDown={(ev) => {
+            if (!e.clave) return;
+            ev.stopPropagation();
+            const ctm = (ev.currentTarget as SVGTextElement).getScreenCTM();
+            arrastre.current = { clave: e.clave, x0: ev.clientX, y0: ev.clientY, dx0: d.dx, dy0: d.dy, escala: ctm?.a || 1 };
+            (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
+          }}
+          onPointerMove={(ev) => {
+            const a = arrastre.current;
+            if (!a || a.clave !== e.clave) return;
+            onMover(a.clave, a.dx0 + (ev.clientX - a.x0) / a.escala, a.dy0 + (ev.clientY - a.y0) / a.escala);
+          }}
+          onPointerUp={(ev) => { arrastre.current = null; (ev.currentTarget as Element).releasePointerCapture?.(ev.pointerId); }}
+          onPointerCancel={() => { arrastre.current = null; }}
           textAnchor="middle"
           fontSize={tamanoEtiqueta}
           fontWeight={700}
@@ -165,9 +190,10 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors }: {
           strokeLinejoin="round"
           paintOrder="stroke"
         >
+          <title>Arrastre para acomodar el número</title>
           {e.texto}
         </text>
-      ))}
+      ); })}
     </g>
   );
 }
@@ -284,9 +310,23 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
   const mostrar = mostrarValores ?? data.length <= LIMITE_ETIQUETAS_VISIBLES;
   // Ancho real del gráfico: en tarjetas angostas los meses se abrevian (Ene, Feb…).
   const [anchoGrafica, setAnchoGrafica] = useState(0);
+  // Números acomodados a mano (se conservan mientras la gráfica esté abierta).
+  const [desplazamientos, setDesplazamientos] = useState<Desplazamientos>({});
+  const movidos = Object.keys(desplazamientos).length;
 
   return (
-    <div>
+    <div className="relative">
+      {movidos > 0 && (
+        <button
+          type="button"
+          data-html2canvas-ignore
+          onClick={() => setDesplazamientos({})}
+          title="Vuelve a poner los números en su posición automática"
+          className="absolute right-1 top-0 z-10 flex items-center gap-1 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-600 shadow-sm hover:bg-slate-50"
+        >
+          <RotateCcw size={11} /> Restablecer números
+        </button>
+      )}
       {/* Especificación de leyenda SOLO para la exportación — invisible en
           pantalla (display:none real, nunca se muestra ni se anima), no
           reemplaza ni modifica la leyenda nativa de <Legend/> de más abajo,
@@ -371,6 +411,8 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
             xKey={xKey}
             seriesKeys={seriesKeys}
             seriesColors={(i) => seriesColors?.[seriesKeys[i]] ?? COLORES[i % COLORES.length]}
+            desplazamientos={desplazamientos}
+            onMover={(clave, dx, dy) => setDesplazamientos((prev) => ({ ...prev, [clave]: { dx, dy } }))}
           />
         )}
         {mostrarValorMensualAlPie && (
