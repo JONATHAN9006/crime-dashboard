@@ -1,11 +1,11 @@
 import { formatDecimal, formatNumero } from '../../utils/aggregations';
-import { ArrowDown, ArrowUp, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { VariacionPct, claseDif } from './ComparativoComun';
 
-// Comparativo de delitos: cada delito en su propia fila (sin agrupaciones),
-// con los nombres y el orden institucional (Homicidio, Lesiones,
-// Feminicidios, hurtos, secuestros, Delitos sexuales, Extorsión…). Sin
-// Hurto a celular, bicicletas, cable ni acciones subversivas (a pedido).
+// Comparativo de delitos con la MISMA estructura de la tabla institucional:
+// filas sueltas (Homicidio, Lesiones, Feminicidios), «Modalidades de hurto»
+// y «Modalidades de secuestro» con su TOTAL, y luego Delitos sexuales,
+// Extorsión, Piratería, Terrorismo y Violencia intrafamiliar. Sin Hurto a
+// celular, bicicletas, cable ni acciones subversivas (a pedido).
 
 export interface CifraDelito { key: string; anterior: number; actual: number; totalAnterior?: number }
 interface FilaT { etiqueta: string; anterior: number; actual: number; totalAnterior: number }
@@ -24,12 +24,12 @@ const SUELTAS_ARRIBA: Regla[] = [
   [/FEMINICID/, 'Feminicidios'],
 ];
 const HURTO: Regla[] = [
-  [/^H\.?\s*PERSONAS$/, 'Hurto a personas'],
-  [/^H\.?\s*RESIDENCIAS$/, 'Hurto a residencias'],
-  [/^H\.?\s*COMERCIO$/, 'Hurto a comercio'],
-  [/^H\.?\s*AUTOMOTORES$/, 'Hurto a automotores'],
-  [/^H\.?\s*MOTOS$/, 'Hurto a motocicletas'],
-  [/FINANCIERA|BANCO/, 'Hurto a entidades financieras'],
+  [/^H\.?\s*PERSONAS$/, 'Hurto personas'],
+  [/^H\.?\s*RESIDENCIAS$/, 'Hurto residencias'],
+  [/^H\.?\s*COMERCIO$/, 'Hurto comercio'],
+  [/^H\.?\s*AUTOMOTORES$/, 'Hurto automotores'],
+  [/^H\.?\s*MOTOS$/, 'Hurto motocicletas'],
+  [/FINANCIERA|BANCO/, 'Hurto bancos'],
   [/SEMOVIENTE|ABIGEATO|GANADO/, 'Hurto a semovientes'],
 ];
 const SECUESTRO: Regla[] = [
@@ -74,114 +74,129 @@ export function construirTablaDelitos(cifras: CifraDelito[], soloConDatos = fals
   ].filter((s) => s.filas.length > 0);
 }
 
-/**
- * Filas de la tabla «Comparativo de delitos»: CADA delito en su propia fila,
- * sin agrupaciones (antes: «Modalidades de hurto / de secuestro» con
- * subtotales). Mismas cifras de siempre — solo cambia cómo se muestran:
- *  · Sin filtro: orden institucional (homicidio, lesiones, hurtos…).
- *  · «Aumento»: solo DIF > 0, de mayor a menor incremento.
- *  · «Disminución»: solo DIF < 0, de la mayor reducción a la menor.
- *  · Ambos: primero los aumentos y luego las disminuciones.
- * Cada delito aparece UNA sola vez (las variantes de nombre de la base se
- * suman bajo su nombre institucional).
- */
-export function construirFilasDelitos(cifras: CifraDelito[], opciones: { aumento: boolean; disminucion: boolean; porTendencia?: boolean; soloSeleccionados?: boolean }): FilaT[] {
-  // soloSeleccionados: hay delitos elegidos en el filtro principal → solo
-  // esos (sin agregar en cero el resto de la lista institucional).
-  const { aumento, disminucion, porTendencia = false, soloSeleccionados = false } = opciones;
-  const filtrando = aumento || disminucion;
-  const todas = construirTablaDelitos(cifras, filtrando || porTendencia || soloSeleccionados).flatMap((s) => s.filas);
-  const unicas = new Map<string, FilaT>();
-  for (const f of todas) {
-    const previa = unicas.get(f.etiqueta);
-    if (previa) { previa.anterior += f.anterior; previa.actual += f.actual; previa.totalAnterior += f.totalAnterior; }
-    else unicas.set(f.etiqueta, { ...f });
+// Nombre institucional del delito (el mismo de la tabla agrupada) o, si no
+// tiene uno, el nombre tal como viene en la base.
+function etiquetaDelito(key: string): string {
+  const n = norm(key);
+  for (const [re, etiqueta] of [...SUELTAS_ARRIBA, ...HURTO, ...SECUESTRO, ...SUELTAS_ABAJO]) if (re.test(n)) return etiqueta;
+  return key;
+}
+
+// Vista DESAGRUPADA por tendencia (se usa cuando hay una estación elegida
+// en el filtro principal): cada delito en su propia fila, separados en los
+// que aumentan (se pierde) y los que disminuyen (se gana), de mayor a menor
+// cambio. Mismas cifras que la tabla agrupada; solo cambia el orden.
+export function construirTablaDelitosPorTendencia(cifras: CifraDelito[]): Seccion[] {
+  const porEtiqueta = new Map<string, FilaT>();
+  for (const c of cifras) {
+    if (EXCLUIDOS.test(norm(c.key)) || c.anterior + c.actual === 0) continue;
+    const etiqueta = etiquetaDelito(c.key);
+    const f = porEtiqueta.get(etiqueta) ?? { etiqueta, anterior: 0, actual: 0, totalAnterior: 0 };
+    f.anterior += c.anterior; f.actual += c.actual; f.totalAnterior += c.totalAnterior ?? 0;
+    porEtiqueta.set(etiqueta, f);
   }
-  const filas = [...unicas.values()].filter((f) => !porTendencia || f.anterior + f.actual > 0);
+  const filas = [...porEtiqueta.values()];
   const dif = (f: FilaT) => f.actual - f.anterior;
-  const suben = filas.filter((f) => dif(f) > 0).sort((a, b) => dif(b) - dif(a) || b.actual - a.actual);
-  const bajan = filas.filter((f) => dif(f) < 0).sort((a, b) => dif(a) - dif(b) || b.actual - a.actual);
-  if (filtrando) return [...(aumento ? suben : []), ...(disminucion ? bajan : [])];
-  if (porTendencia) return [...suben, ...bajan, ...filas.filter((f) => dif(f) === 0).sort((a, b) => b.actual - a.actual)];
-  return filas;
+  const aumento = filas.filter((f) => dif(f) > 0).sort((a, b) => dif(b) - dif(a) || b.actual - a.actual);
+  const baja = filas.filter((f) => dif(f) < 0).sort((a, b) => dif(a) - dif(b) || b.actual - a.actual);
+  const igual = filas.filter((f) => dif(f) === 0).sort((a, b) => b.actual - a.actual);
+  const secciones: Seccion[] = [
+    { titulo: 'En aumento', nota: 'se pierde', etiquetaTotal: 'Total en aumento', tono: 'rojo', filas: aumento },
+    { titulo: 'En disminución', nota: 'se gana', etiquetaTotal: 'Total en disminución', tono: 'verde', filas: baja },
+    { titulo: 'Sin variación', etiquetaTotal: 'Total sin variación', tono: 'gris', filas: igual },
+  ];
+  return secciones.filter((s) => s.filas.length > 0);
 }
 
-/** Variación % = DIF ÷ casos del año anterior × 100; sin casos el año anterior, no se puede calcular. */
-function VariacionDelito({ anterior, actual, negrita = false }: { anterior: number; actual: number; negrita?: boolean }) {
-  if (anterior === 0) {
-    return <span title={`Sin casos en el año anterior: la variación porcentual no se puede calcular${actual > 0 ? ` (${formatNumero(actual)} casos nuevos)` : ''}`} className="inline-flex items-center justify-end whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-[2px] text-[11px] font-bold text-slate-500 @min-[620px]:text-[12px]">No calculable</span>;
-  }
-  return <VariacionPct anterior={anterior} actual={actual} subirEsBueno={false} negrita={negrita} compacta />;
+// Botones «Aumento» / «Disminución»: la misma tabla, pero listando cada
+// delito que corresponde en su propia fila (sin modalidades), de mayor a
+// menor aumento y luego de mayor a menor disminución.
+export function construirListaPorTendencia(cifras: CifraDelito[], aumento: boolean, disminucion: boolean): Seccion[] {
+  const filas = construirTablaDelitosPorTendencia(cifras);
+  return [{ filas: [
+    ...(aumento ? filas.find((s) => s.tono === 'rojo')?.filas ?? [] : []),
+    ...(disminucion ? filas.find((s) => s.tono === 'verde')?.filas ?? [] : []),
+  ] }].filter((s) => s.filas.length > 0);
 }
 
-function IconoTendencia({ dif }: { dif: number }) {
-  const clase = dif > 0 ? 'bg-rose-100 text-rose-600' : dif < 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400';
-  return (
-    <span aria-label={dif > 0 ? 'Aumenta' : dif < 0 ? 'Disminuye' : 'Sin variación'} className={`inline-grid h-6 w-6 shrink-0 place-items-center rounded-md ${clase}`}>
-      {dif > 0 ? <ArrowUp size={15} strokeWidth={3} /> : dif < 0 ? <ArrowDown size={15} strokeWidth={3} /> : <Minus size={14} strokeWidth={3} />}
-    </span>
-  );
-}
+const TONO_SECCION = {
+  rojo: 'bg-rose-50 text-rose-700',
+  verde: 'bg-emerald-50 text-emerald-700',
+  gris: 'bg-slate-50 text-[#10233f]',
+} as const;
 
-export function TablaDelitosAgrupada({ filas, anioAnterior, anioActual, mostrarAporte, aumento = false, disminucion = false }: {
-  filas: FilaT[]; anioAnterior: number; anioActual: number; mostrarAporte: boolean; aumento?: boolean; disminucion?: boolean;
-}) {
-  // Total general = SOLO las filas que se ven (sin subtotales que duplicar).
-  const granAnt = filas.reduce((a, f) => a + f.anterior, 0);
-  const granAct = filas.reduce((a, f) => a + f.actual, 0);
-  const granTot = filas.reduce((a, f) => a + f.totalAnterior, 0);
+export function TablaDelitosAgrupada({ secciones, anioAnterior, anioActual, mostrarAporte }: { secciones: Seccion[]; anioAnterior: number; anioActual: number; mostrarAporte: boolean }) {
+  const todas = secciones.flatMap((s) => s.filas);
+  const granAnt = todas.reduce((a, f) => a + f.anterior, 0);
+  const granAct = todas.reduce((a, f) => a + f.actual, 0);
+  const granTot = todas.reduce((a, f) => a + f.totalAnterior, 0);
   const aporte = (n: number) => (mostrarAporte ? <span className="block whitespace-nowrap text-[11px] @min-[620px]:text-[11.5px] font-semibold text-[#1d4ed8]">{granAct > 0 ? `${formatDecimal((n / granAct) * 100, 1)}%` : '—'}<span className="hidden @min-[620px]:inline"> aporte</span></span> : null);
   const fmtDif = (n: number) => `${n > 0 ? '+' : ''}${formatNumero(n)}`;
-  const celda = 'border-b border-slate-200 px-1.5 @min-[620px]:px-2.5 py-[7px]';
-  const nSuben = filas.filter((f) => f.actual > f.anterior).length;
-  const nBajan = filas.filter((f) => f.actual < f.anterior).length;
+  const celda = 'border-b border-slate-200 px-1 @min-[620px]:px-2 py-[7px]';
+  const filaDatos = (f: FilaT) => (
+    <>
+      <td className={`${celda} text-center tabular-nums text-slate-500`}>{formatNumero(f.totalAnterior)}</td>
+      <td className={`${celda} text-center tabular-nums text-slate-700`}>{formatNumero(f.anterior)}</td>
+      <td className={`${celda} text-center tabular-nums text-slate-700`}>{formatNumero(f.actual)}{aporte(f.actual)}</td>
+      <td className={`${celda} w-[1%] whitespace-nowrap px-1 @min-[620px]:px-1.5 text-center font-semibold tabular-nums ${claseDif(f.actual - f.anterior, false)}`}>{fmtDif(f.actual - f.anterior)}</td>
+      <td className={`${celda} w-[1%] whitespace-nowrap pl-0.5 pr-1 @min-[620px]:pr-1.5 text-right text-[12.5px] @min-[620px]:text-[13.5px]`}><VariacionPct anterior={f.anterior} actual={f.actual} subirEsBueno={false} compacta /></td>
+    </>
+  );
+  const filaTotal = (titulo: string, tot: number, ant: number, act: number, fuerte = false) => (
+    <tr key={titulo} className={fuerte ? 'bg-[#10233f] font-bold text-white' : 'bg-slate-200/70 font-bold text-[#10233f]'}>
+      <td colSpan={fuerte ? 2 : 1} className={`border-b-2 border-slate-300 px-2 @min-[620px]:px-3 py-[7px] text-[12.5px] @min-[620px]:text-[13.5px] uppercase ${fuerte ? 'rounded-bl-md' : 'text-center'}`}>{titulo}</td>
+      <td className={`border-b-2 border-slate-300 px-2 py-[7px] text-center tabular-nums ${fuerte ? 'text-white/80' : 'text-slate-600'}`}>{formatNumero(tot)}</td>
+      <td className="border-b-2 border-slate-300 px-2 py-[7px] text-center tabular-nums">{formatNumero(ant)}</td>
+      <td className="border-b-2 border-slate-300 px-2 py-[7px] text-center tabular-nums">{formatNumero(act)}{fuerte ? null : aporte(act)}</td>
+      <td className={`whitespace-nowrap border-b-2 border-slate-300 px-1.5 py-[7px] text-center tabular-nums ${fuerte ? '' : claseDif(act - ant, false)}`}>{fmtDif(act - ant)}</td>
+      <td className={`whitespace-nowrap border-b-2 border-slate-300 py-[7px] pl-1 pr-1.5 text-right text-[12.5px] @min-[620px]:text-[13.5px] ${fuerte ? 'rounded-br-md' : ''}`}><VariacionPct anterior={ant} actual={act} subirEsBueno={false} negrita compacta /></td>
+    </tr>
+  );
   return (
-    <div className="@container">
-      {(aumento || disminucion) && (
-        <div className="mb-2 flex flex-wrap gap-2 text-[12.5px] font-semibold @min-[620px]:text-[13.5px]">
-          {aumento && <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-2.5 py-1 text-[#10233f]"><TrendingUp size={15} className="text-rose-600" strokeWidth={2.6} /> Delitos con incremento en el periodo: {nSuben}</span>}
-          {disminucion && <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 text-[#10233f]"><TrendingDown size={15} className="text-emerald-700" strokeWidth={2.6} /> Delitos con disminución en el periodo: {nBajan}</span>}
-        </div>
-      )}
-      <div className="overflow-x-auto">
-      <table className="w-full min-w-[460px] table-auto border-separate border-spacing-0 text-[13.5px] @min-[620px]:text-[15px]">
+    <div className="@container overflow-x-auto">
+      <table className="w-full min-w-[420px] table-auto border-separate border-spacing-0 text-[13.5px] @min-[620px]:text-[15px]">
         <thead>
           <tr className="text-white">
-            <th className="rounded-tl-md bg-[#10233f] px-3 py-2 text-left text-[13px] font-bold uppercase @min-[620px]:text-[14px]">Tipo de delito</th>
-            <th title={`Total del año ${anioAnterior} completo`} className="bg-[#1e3a5f] px-1.5 py-2 text-right text-[12px] font-bold uppercase leading-tight @min-[620px]:px-2.5 @min-[620px]:text-[13px]">Total<span className="block">{anioAnterior}</span></th>
-            <th title={`Casos de ${anioAnterior} hasta la fecha de corte`} className="bg-[#10233f] px-1.5 py-2 text-right text-[13px] font-bold leading-tight @min-[620px]:px-2.5 @min-[620px]:text-[14px]">{anioAnterior}<span className="block whitespace-nowrap text-[11px] font-semibold text-white/80">(a la fecha)</span></th>
-            <th title={`Casos de ${anioActual} hasta la misma fecha de corte`} className="bg-[#10233f] px-1.5 py-2 text-right text-[13px] font-bold leading-tight @min-[620px]:px-2.5 @min-[620px]:text-[14px]">{anioActual}<span className="block whitespace-nowrap text-[11px] font-semibold text-white/80">(a la fecha)</span></th>
-            <th title={`${anioActual} menos ${anioAnterior}`} className="bg-[#10233f] px-1.5 py-2 text-right text-[12px] font-bold uppercase leading-tight @min-[620px]:px-2.5 @min-[620px]:text-[13px]">Variación<span className="block">dif.</span></th>
-            <th title={`(Dif. ÷ casos ${anioAnterior}) × 100`} className="rounded-tr-md bg-[#10233f] px-1.5 py-2 text-right text-[12px] font-bold uppercase leading-tight @min-[620px]:px-2.5 @min-[620px]:text-[13px]">Variación<span className="block">%</span></th>
+            <th rowSpan={2} colSpan={2} className="rounded-tl-md bg-[#0f5f57] px-3 py-2 text-center text-[14.5px] font-bold uppercase">Tipo de delito</th>
+            <th rowSpan={2} title={`Total del año ${anioAnterior} completo`} className="bg-[#1e3a5f] px-1 @min-[620px]:px-2 py-2 text-center text-[13px] font-bold uppercase leading-tight">Total<span className="block text-[15px]">{anioAnterior}</span></th>
+            <th rowSpan={2} className="bg-[#10233f] px-1 @min-[620px]:px-2 py-2 text-center text-[16px] font-bold">{anioAnterior}</th>
+            <th rowSpan={2} className="bg-[#10233f] px-1 @min-[620px]:px-2 py-2 text-center text-[16px] font-bold">{anioActual}</th>
+            <th colSpan={2} className="rounded-tr-md bg-[#0f5f57] px-1.5 pt-1.5 text-center text-[13px] font-bold uppercase">Variación</th>
+          </tr>
+          <tr className="text-white">
+            <th className="bg-[#0f5f57] px-1.5 pb-1.5 text-center text-[12.5px] font-bold uppercase">Dif.</th>
+            <th className="bg-[#0f5f57] px-1.5 pb-1.5 text-center text-[12.5px] font-bold">%</th>
           </tr>
         </thead>
         <tbody>
-          {filas.map((f, i) => (
-            <tr key={f.etiqueta} className={i % 2 === 1 ? 'bg-slate-50' : 'bg-white'} data-fila-delito={f.etiqueta}>
-              <td className={`${celda} text-left`}>
-                <span className="flex items-center gap-2">
-                  <IconoTendencia dif={f.actual - f.anterior} />
-                  <span className="text-[12.5px] font-semibold uppercase text-[#10233f] @min-[620px]:text-[14.5px]">{f.etiqueta}</span>
-                </span>
-              </td>
-              <td className={`${celda} text-right tabular-nums text-slate-500`}>{formatNumero(f.totalAnterior)}</td>
-              <td className={`${celda} text-right tabular-nums text-slate-700`}>{formatNumero(f.anterior)}</td>
-              <td className={`${celda} text-right tabular-nums text-slate-700`}>{formatNumero(f.actual)}{aporte(f.actual)}</td>
-              <td className={`${celda} whitespace-nowrap text-right font-bold tabular-nums ${claseDif(f.actual - f.anterior, false)}`}>{fmtDif(f.actual - f.anterior)}</td>
-              <td className={`${celda} whitespace-nowrap text-right text-[12.5px] @min-[620px]:text-[13.5px]`}><VariacionDelito anterior={f.anterior} actual={f.actual} /></td>
-            </tr>
-          ))}
-          <tr className="bg-[#10233f] font-bold text-white">
-            <td className="rounded-bl-md px-3 py-2 text-left text-[13px] uppercase @min-[620px]:text-[14.5px]">Total general</td>
-            <td className="px-1.5 py-2 text-right tabular-nums text-white/80 @min-[620px]:px-2.5">{formatNumero(granTot)}</td>
-            <td className="px-1.5 py-2 text-right tabular-nums @min-[620px]:px-2.5">{formatNumero(granAnt)}</td>
-            <td className="px-1.5 py-2 text-right tabular-nums @min-[620px]:px-2.5">{formatNumero(granAct)}</td>
-            <td className="whitespace-nowrap px-1.5 py-2 text-right tabular-nums @min-[620px]:px-2.5">{fmtDif(granAct - granAnt)}</td>
-            <td className="whitespace-nowrap rounded-br-md px-1.5 py-2 text-right text-[12.5px] @min-[620px]:px-2.5 @min-[620px]:text-[13.5px]"><VariacionDelito anterior={granAnt} actual={granAct} negrita /></td>
-          </tr>
+          {secciones.flatMap((s, si) => {
+            if (!s.titulo) {
+              return s.filas.map((f) => (
+                <tr key={`${si}-${f.etiqueta}`}>
+                  <td colSpan={2} className={`${celda} px-2 @min-[620px]:px-3 text-[12.5px] @min-[620px]:text-[15px] font-semibold uppercase text-[#10233f]`}>{f.etiqueta}</td>
+                  {filaDatos(f)}
+                </tr>
+              ));
+            }
+            const totAnt = s.filas.reduce((a, f) => a + f.anterior, 0);
+            const totAct = s.filas.reduce((a, f) => a + f.actual, 0);
+            const totTot = s.filas.reduce((a, f) => a + f.totalAnterior, 0);
+            return [
+              ...s.filas.map((f, i) => (
+                <tr key={`${si}-${f.etiqueta}`}>
+                  {i === 0 && (
+                    <td rowSpan={s.filas.length + 1} className={`@min-[620px]:w-[18%] border-b border-r border-slate-300 px-1 @min-[620px]:px-3 py-2 text-center text-[12px] @min-[620px]:text-[14.5px] font-bold uppercase leading-tight ${TONO_SECCION[s.tono ?? 'gris']}`}><span title={s.titulo} className="inline-block rotate-180 whitespace-nowrap [writing-mode:vertical-rl] @min-[620px]:hidden">{s.titulo?.replace('Modalidades de ', '')}{s.nota ? ` · ${s.nota}` : ''}</span><span className="hidden @min-[620px]:inline">{s.titulo}</span>{s.nota && <span className="hidden text-[11.5px] font-semibold normal-case opacity-80 @min-[620px]:block">({s.nota})</span>}</td>
+                  )}
+                  <td className={`${celda} text-[12.5px] @min-[620px]:text-[15px] font-semibold uppercase text-[#10233f]`}>{f.etiqueta}</td>
+                  {filaDatos(f)}
+                </tr>
+              )),
+              filaTotal(s.etiquetaTotal ?? `Total ${s.titulo?.replace('Modalidades de ', '')}`, totTot, totAnt, totAct),
+            ];
+          })}
+          {filaTotal('Total general', granTot, granAnt, granAct, true)}
         </tbody>
       </table>
-      </div>
     </div>
   );
 }

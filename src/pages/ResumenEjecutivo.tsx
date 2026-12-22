@@ -11,7 +11,7 @@ import { contarPor, maximoDe } from '../analitica/cambio';
 import { BotonUnidadDroga } from '../components/operatividad/BotonUnidadDroga';
 import { TablaOperatividadAgrupada, TablaOperatividadPorTendencia, construirTablaOperatividad } from '../components/resumen/TablaOperatividadAgrupada';
 import { BotonAporte } from '../components/resumen/ComparativoComun';
-import { TablaDelitosAgrupada, construirFilasDelitos } from '../components/resumen/TablaDelitosAgrupada';
+import { TablaDelitosAgrupada, construirTablaDelitos, construirTablaDelitosPorTendencia, construirListaPorTendencia } from '../components/resumen/TablaDelitosAgrupada';
 import { esDroga, type UnidadDroga } from '../utils/operatividadConteo';
 import { franjaDeTresHoras } from '../analitica/lectura';
 import { sinValoresPendientes } from '../utils/valoresPendientes';
@@ -383,9 +383,7 @@ export function ResumenEjecutivo() {
         >
           {filasTablaDelitos.length > 0 ? (
             <TablaDelitosAgrupada
-              filas={construirFilasDelitos(filasTablaDelitos, { aumento: aumentoActivo, disminucion: disminucionActivo, porTendencia: porEstacion, soloSeleccionados: filters.delito.length > 0 })}
-              aumento={aumentoActivo}
-              disminucion={disminucionActivo}
+              secciones={aumentoActivo || disminucionActivo ? construirListaPorTendencia(filasTablaDelitos, aumentoActivo, disminucionActivo) : porEstacion ? construirTablaDelitosPorTendencia(filasTablaDelitos) : construirTablaDelitos(filasTablaDelitos, filters.delito.length > 0)}
               anioAnterior={ventana.anioAnterior}
               anioActual={ventana.anioActual}
               mostrarAporte={verAporteDelitos}
