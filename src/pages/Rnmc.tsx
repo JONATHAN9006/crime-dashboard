@@ -129,11 +129,15 @@ function KpiDelito({ valor, etiqueta, icono, tono, fondoIcono }: { valor: string
 
 /** Vista "Delitos vs RNMC": el delito (Delictividad) junto a la aplicación de la Ley 1801 (RNMC). */
 function VistaComparativa({ delito, registrosRnmc }: { delito: string; registrosRnmc: RegistroComparendo[] }) {
-  const { filteredRecords } = useData();
+  const { filteredRecords, records } = useData();
   const registrosDelito = useMemo(() => filteredRecords.filter((r) => r.delito === delito), [filteredRecords, delito]);
+  // Años del comparativo: la vigencia más reciente cargada y la anterior
+  // (2026 vs 2025; al subir la matriz de 2027, 2027 vs 2026). Mismo cálculo.
+  const anioB = useMemo(() => { let m = 0; for (const r of records) if (r.anio != null && r.anio > m) m = r.anio; return m || new Date().getFullYear(); }, [records]);
+  const anioA = anioB - 1;
 
-  const total2025 = registrosDelito.filter((r) => r.anio === 2025).length;
-  const total2026 = registrosDelito.filter((r) => r.anio === 2026).length;
+  const total2025 = registrosDelito.filter((r) => r.anio === anioA).length;
+  const total2026 = registrosDelito.filter((r) => r.anio === anioB).length;
   const dif = total2026 - total2025;
   const pct = total2025 > 0 ? Math.round((dif / total2025) * 100) : null;
   const bajo = dif < 0;
@@ -153,24 +157,24 @@ function VistaComparativa({ delito, registrosRnmc }: { delito: string; registros
                 <p className="truncate text-[11.5px] text-white/80">Comparativo anual y variación del comportamiento del delito</p>
               </div>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/40 px-2.5 py-1 text-[11.5px] font-semibold">Comparativo anual 2025 vs 2026</span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/40 px-2.5 py-1 text-[11.5px] font-semibold">Comparativo anual {anioA} vs {anioB}</span>
           </div>
           <div className="p-4">
             <div>
               <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                <KpiDelito valor={total2025.toLocaleString('es-CO')} etiqueta="2025 (a la fecha)" icono={<FileText size={20} className="text-[#2563eb]" />} fondoIcono="bg-white" tono="bg-[#eaf2fd] text-[#10233f]" />
-                <KpiDelito valor={total2026.toLocaleString('es-CO')} etiqueta="2026 (a la fecha)" icono={<BarChart3 size={20} className="text-[#10b981]" />} fondoIcono="bg-white" tono="bg-[#e7f6ef] text-[#10233f]" />
+                <KpiDelito valor={total2025.toLocaleString('es-CO')} etiqueta={`${anioA} (a la fecha)`} icono={<FileText size={20} className="text-[#2563eb]" />} fondoIcono="bg-white" tono="bg-[#eaf2fd] text-[#10233f]" />
+                <KpiDelito valor={total2026.toLocaleString('es-CO')} etiqueta={`${anioB} (a la fecha)`} icono={<BarChart3 size={20} className="text-[#10b981]" />} fondoIcono="bg-white" tono="bg-[#e7f6ef] text-[#10233f]" />
                 <KpiDelito valor={`${dif >= 0 ? '+' : ''}${dif.toLocaleString('es-CO')}`} etiqueta="Diferencia" icono={bajo ? <ArrowDown size={20} className="text-white" /> : <ArrowUp size={20} className="text-white" />} fondoIcono="rounded-full bg-[#ef4444]" tono="bg-[#fdeceb] text-[#dc2626]" />
                 <KpiDelito valor={pct == null ? 'N/A' : `${pct >= 0 ? '+' : ''}${pct}%`} etiqueta="Variación" icono={bajo ? <TrendingDown size={20} className="text-[#0f766e]" /> : <TrendingUp size={20} className="text-[#0f766e]" />} fondoIcono="bg-white" tono="bg-[#e7f6ef] text-[#0f766e]" />
               </div>
               <div className="mt-4 flex items-center justify-between">
                 <p className="text-[13.5px] font-bold text-[#10233f]">Tendencia mensual del delito</p>
                 <span className="flex items-center gap-3 text-[11px] text-slate-600">
-                  <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#a5b4cb]" />2025</span>
-                  <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#159089]" />2026</span>
+                  <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#a5b4cb]" />{anioA}</span>
+                  <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#159089]" />{anioB}</span>
                 </span>
               </div>
-              <TendenciaAnualDelito items={registrosDelito} anioA={2025} anioB={2026} />
+              <TendenciaAnualDelito items={registrosDelito} anioA={anioA} anioB={anioB} />
             </div>
           </div>
         </section>

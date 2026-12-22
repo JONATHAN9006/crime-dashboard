@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Download, TrendingUp, TrendingDown, Minus, ChevronRight, ChevronDown, CheckSquare, Square } from 'lucide-react';
 import type { NodoMicrogerencia } from '../../data/microgerencia';
@@ -11,6 +11,10 @@ import type { FuenteMicrogerencia } from './SelectorFuentesMicrogerencia';
 import { formatNumero, formatDecimal } from '../../utils/aggregations';
 import { InformeEjecutivoMicrogerencia } from './InformeEjecutivoMicrogerencia';
 import { EscudoConGorro, useNavidad } from '../temporada/DecoracionNavidad';
+
+// Años de los encabezados (vigencia actual y anterior de la ventana comparativa):
+// 2026 vs 2025, y 2027 vs 2026 cuando se cargue la matriz de 2027. Solo rótulos.
+const AniosModal = createContext<{ A: number; P: number }>({ A: new Date().getFullYear(), P: new Date().getFullYear() - 1 });
 
 function formatearPct(n: number | null): string {
   if (n === null) return 'N/A';
@@ -36,17 +40,18 @@ function IndicadorTendenciaProyectada({ nodo }: { nodo: NodoMicrogerencia }) {
 }
 
 function MetricasNodo({ nodo, destacado }: { nodo: NodoMicrogerencia; destacado: boolean }) {
+  const { A, P } = useContext(AniosModal);
   const Icono = nodo.dif > 0 ? TrendingUp : nodo.dif < 0 ? TrendingDown : Minus;
   const color = nodo.dif > 0 ? 'text-rose-600' : nodo.dif < 0 ? 'text-emerald-600' : 'text-slate-400';
   return (
     <div className={`grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4 ${destacado ? '' : 'text-slate-500'}`}>
-      <div><span className="block text-slate-400">Total 2025</span>{formatNumero(nodo.total2025)}</div>
-      <div><span className="block text-slate-400">2025 (a la fecha)</span>{formatNumero(nodo.fecha2025)}</div>
-      <div><span className="block text-slate-400">2026 (a la fecha)</span><strong>{formatNumero(nodo.fecha2026)}</strong></div>
+      <div><span className="block text-slate-400">Total {P}</span>{formatNumero(nodo.total2025)}</div>
+      <div><span className="block text-slate-400">{P} (a la fecha)</span>{formatNumero(nodo.fecha2025)}</div>
+      <div><span className="block text-slate-400">{A} (a la fecha)</span><strong>{formatNumero(nodo.fecha2026)}</strong></div>
       <div className={color}><span className="block text-slate-400">DIF</span><span className="inline-flex items-center gap-0.5"><Icono size={10} />{nodo.dif >= 0 ? '+' : ''}{formatNumero(nodo.dif)}</span></div>
       <div className={color}><span className="block text-slate-400">%</span>{formatearPct(nodo.pct)}</div>
       <div className="sm:col-span-2">
-        <span className="block text-slate-400">Aporte % <span className="text-slate-300">(proyección vs. 2025)</span></span>
+        <span className="block text-slate-400">Aporte % <span className="text-slate-300">(proyección vs. {P})</span></span>
         <span className="inline-flex flex-wrap items-baseline gap-1">
           {formatDecimal(nodo.aportePct, 1)}%
           <span className="text-xs font-normal text-slate-400">({formatNumero(nodo.fecha2026)} casos)</span>
@@ -58,11 +63,12 @@ function MetricasNodo({ nodo, destacado }: { nodo: NodoMicrogerencia; destacado:
 }
 
 function TablaTrimestres({ nodo }: { nodo: NodoMicrogerencia }) {
+  const { A, P } = useContext(AniosModal);
   return (
     <div className="rounded-lg bg-sky-50 p-2">
       <p className="mb-1 text-xs font-bold uppercase tracking-wide text-sky-600">Trimestres</p>
       <table className="w-full text-sm">
-        <thead><tr className="text-slate-400"><th className="text-left font-medium">Trimestre</th><th className="text-right font-medium">2025</th><th className="text-right font-medium">2026</th><th className="text-right font-medium">Dif</th></tr></thead>
+        <thead><tr className="text-slate-400"><th className="text-left font-medium">Trimestre</th><th className="text-right font-medium">{P}</th><th className="text-right font-medium">{A}</th><th className="text-right font-medium">Dif</th></tr></thead>
         <tbody>
           {nodo.trimestres.map((t, i) => (
             <tr key={t.etiqueta} className={i % 2 === 0 ? 'bg-sky-100/60' : 'bg-sky-50'}>
@@ -84,11 +90,12 @@ function TablaTrimestres({ nodo }: { nodo: NodoMicrogerencia }) {
 // la fecha" para otros comparativos) — "2026" sigue siendo lo que haya
 // hasta hoy, automáticamente.
 function TablaMeses({ nodo }: { nodo: NodoMicrogerencia }) {
+  const { A, P } = useContext(AniosModal);
   return (
     <div className="rounded-lg bg-amber-50 p-2">
       <p className="mb-1 text-xs font-bold uppercase tracking-wide text-amber-600">Distribución por mes</p>
       <table className="w-full text-sm">
-        <thead><tr className="text-slate-400"><th className="text-left font-medium">Mes</th><th className="text-right font-medium">2025</th><th className="text-right font-medium">2026</th><th className="text-right font-medium">Dif</th></tr></thead>
+        <thead><tr className="text-slate-400"><th className="text-left font-medium">Mes</th><th className="text-right font-medium">{P}</th><th className="text-right font-medium">{A}</th><th className="text-right font-medium">Dif</th></tr></thead>
         <tbody>
           {nodo.meses.map((m, i) => (
             <tr key={m.etiqueta} className={i % 2 === 0 ? 'bg-amber-100/60' : 'bg-amber-50'}>
@@ -105,12 +112,13 @@ function TablaMeses({ nodo }: { nodo: NodoMicrogerencia }) {
 }
 
 function TablaDelitos({ nodo }: { nodo: NodoMicrogerencia }) {
+  const { A, P } = useContext(AniosModal);
   if (nodo.delitos.length === 0) return null;
   return (
     <div className="rounded-lg bg-violet-50 p-2 pr-4 sm:col-span-2">
       <p className="mb-1 text-xs font-bold uppercase tracking-wide text-violet-600">Delitos ({nodo.delitos.length})</p>
       <table className="w-full text-sm">
-        <thead><tr className="text-slate-400"><th className="text-left font-medium">Delito</th><th className="pr-2 text-right font-medium">Total 2025</th><th className="pr-2 text-right font-medium">2025 (a la fecha)</th><th className="pr-2 text-right font-medium">2026</th><th className="pr-2 text-right font-medium">Dif</th><th className="text-right font-medium">%</th></tr></thead>
+        <thead><tr className="text-slate-400"><th className="text-left font-medium">Delito</th><th className="pr-2 text-right font-medium">Total {P}</th><th className="pr-2 text-right font-medium">{P} (a la fecha)</th><th className="pr-2 text-right font-medium">{A}</th><th className="pr-2 text-right font-medium">Dif</th><th className="text-right font-medium">%</th></tr></thead>
         <tbody>
           {nodo.delitos.map((d, i) => (
             <tr key={d.nombre} className={i % 2 === 0 ? 'bg-violet-100/60' : 'bg-violet-50'}>
@@ -266,18 +274,18 @@ export function ModalMicrogerencia({ onCerrar, fuentesAdicionales = [] }: { onCe
         const grupoOperatividad = await construirGrupoOperatividad(nodosSeleccionados.map((n) => n.nombre));
         const nodosFinales = grupoOperatividad ? [...nodosSeleccionados, ...grupoOperatividad.nodos] : nodosSeleccionados;
         const imagenesFinales = grupoOperatividad ? new Map([...imagenes, ...grupoOperatividad.imagenes]) : imagenes;
-        await generarPdfMicrogerencia(nodosFinales, `Selección personalizada (${seleccionados.size} elemento${seleccionados.size === 1 ? '' : 's'})`, imagenesFinales, seccionesExtra);
+        await generarPdfMicrogerencia(nodosFinales, `Selección personalizada (${seleccionados.size} elemento${seleccionados.size === 1 ? '' : 's'})`, imagenesFinales, seccionesExtra, { anioActual: datos.anioActual, anioAnterior: datos.anioAnterior });
       } else if (vista === 'delitos') {
         // La vista "por delito" no tiene un Distrito/Estación/General
         // puntual que traducir — Operatividad no se agrega aquí (no hay
         // con qué emparejarlo de forma honesta).
-        await generarPdfMicrogerencia(datos.delitos, TITULOS_VISTA.delitos, undefined, seccionesExtra);
+        await generarPdfMicrogerencia(datos.delitos, TITULOS_VISTA.delitos, undefined, seccionesExtra, { anioActual: datos.anioActual, anioAnterior: datos.anioAnterior });
       } else if (raizVistaActual) {
         const imagenes = await generarImagenesParaNodos([raizVistaActual], datos.delitoFiltrado);
         const grupoOperatividad = await construirGrupoOperatividad([raizVistaActual.nombre]);
         const nodosFinales = grupoOperatividad ? [raizVistaActual, ...grupoOperatividad.nodos] : [raizVistaActual];
         const imagenesFinales = grupoOperatividad ? new Map([...imagenes, ...grupoOperatividad.imagenes]) : imagenes;
-        await generarPdfMicrogerencia(nodosFinales, TITULOS_VISTA[vista], imagenesFinales, seccionesExtra);
+        await generarPdfMicrogerencia(nodosFinales, TITULOS_VISTA[vista], imagenesFinales, seccionesExtra, { anioActual: datos.anioActual, anioAnterior: datos.anioAnterior });
       }
     } finally {
       setGenerandoPdf(false);
@@ -285,6 +293,7 @@ export function ModalMicrogerencia({ onCerrar, fuentesAdicionales = [] }: { onCe
   }
 
   return createPortal(
+    <AniosModal.Provider value={{ A: datos.anioActual, P: datos.anioAnterior }}>
     <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4">
       <div className={`flex max-h-[94vh] w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl ${vista === 'informe' ? 'max-w-[1560px]' : 'max-w-6xl'}`}>
         <div className="flex items-center justify-between border-b border-slate-200 bg-brand-green px-5 py-4">
@@ -376,7 +385,8 @@ export function ModalMicrogerencia({ onCerrar, fuentesAdicionales = [] }: { onCe
           </div>
         </div>
       </div>
-    </div>,
+    </div>
+    </AniosModal.Provider>,
     document.body,
   );
 }

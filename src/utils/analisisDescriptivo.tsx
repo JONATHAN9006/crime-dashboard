@@ -200,7 +200,7 @@ function redactarHallazgo(h: Hallazgo, nombreDelitoUnico: string | null, cantida
  */
 export function construirAnalisisDescriptivo(p: ParametrosAnalisisDescriptivo): ResultadoAnalisisDescriptivo {
   const nombreDelitoUnico = p.delitosSeleccionados.length === 1 ? p.delitosSeleccionados[0] : null;
-  const sufijoDelito = nombreDelitoUnico ?? (p.delitosSeleccionados.length > 1 ? `${p.delitosSeleccionados.length} delitos seleccionados` : 'Delitos 2025 - 2026');
+  const sufijoDelito = nombreDelitoUnico ?? (p.delitosSeleccionados.length > 1 ? `${p.delitosSeleccionados.length} delitos seleccionados` : `Delitos ${p.proyeccion.anioAnterior} - ${p.proyeccion.anioAnterior + 1}`);
   const hallazgos = construirHallazgos(p);
   const oraciones = hallazgos.map((h) => redactarHallazgo(h, nombreDelitoUnico, p.delitosSeleccionados.length));
   return { sufijoDelito, hallazgos, oraciones };

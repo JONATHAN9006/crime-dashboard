@@ -352,6 +352,9 @@ export interface SeccionExtraMicrogerencia {
 
 export async function generarPdfMicrogerencia(nodos: NodoMicrogerencia[], tituloVista: string, imagenesPorNodo?: Map<string, string>, seccionesExtra?: SeccionExtraMicrogerencia[], opcionesPdf?: Partial<OpcionesPdfMicrogerencia>, nombreArchivo = 'microgerencia-mepoy.pdf'): Promise<void> {
   const op: OpcionesPdfMicrogerencia = { ...OPCIONES_POR_DEFECTO, ...(opcionesPdf ?? {}) };
+  // Años de los encabezados: los de la ventana comparativa (vigencia actual y anterior).
+  const AA = op.anioActual ?? new Date().getFullYear();
+  const AN = op.anioAnterior ?? AA - 1;
   const ALTO_FICHA = op.ficha && op.ficha.length > 0 ? 8 + op.ficha.length * 4.6 : 0;
   const [encabezadoBase64, pieBase64] = await Promise.all([
     cargarImagenBase64('/assets/microgerencia-header.png'),
@@ -425,15 +428,15 @@ export async function generarPdfMicrogerencia(nodos: NodoMicrogerencia[], titulo
     const difProyeccion = Math.round(nodo.difConAnioAnterior);
     const pctProyeccion = nodo.total2025 > 0 ? (difProyeccion / nodo.total2025) * 100 : null;
     const columnas: { etiqueta: string; valor: string; color: [number, number, number] }[] = [
-      { etiqueta: 'TOTAL 2025', valor: formatearNumero(nodo.total2025), color: COLOR_TEXTO },
-      { etiqueta: '2025', valor: formatearNumero(nodo.fecha2025), color: COLOR_TEXTO },
-      { etiqueta: '2026', valor: formatearNumero(nodo.fecha2026), color: COLOR_GREEN },
+      { etiqueta: `TOTAL ${AN}`, valor: formatearNumero(nodo.total2025), color: COLOR_TEXTO },
+      { etiqueta: String(AN), valor: formatearNumero(nodo.fecha2025), color: COLOR_TEXTO },
+      { etiqueta: String(AA), valor: formatearNumero(nodo.fecha2026), color: COLOR_GREEN },
       { etiqueta: 'DIF', valor: `${nodo.dif >= 0 ? '+' : ''}${formatearNumero(nodo.dif)}`, color: colorPorDif(nodo.dif) },
       { etiqueta: '%', valor: formatearPct(nodo.pct), color: colorPorDif(nodo.dif) },
       { etiqueta: 'APORTE %', valor: `${nodo.aportePct.toFixed(1)}%`, color: COLOR_TEXTO },
       ...(op.proyeccion ? [
-        { etiqueta: 'PROYECTADO 2026', valor: formatearNumero(nodo.terminaAnio), color: COLOR_TEXTO },
-        { etiqueta: 'PROY. VS 2025', valor: `${difProyeccion >= 0 ? '+' : ''}${formatearNumero(difProyeccion)} (${pctProyeccion === null ? 'N/A' : `${pctProyeccion >= 0 ? '+' : ''}${pctProyeccion.toFixed(1)}%`})`, color: colorPorDif(difProyeccion) },
+        { etiqueta: `PROYECTADO ${AA}`, valor: formatearNumero(nodo.terminaAnio), color: COLOR_TEXTO },
+        { etiqueta: `PROY. VS ${AN}`, valor: `${difProyeccion >= 0 ? '+' : ''}${formatearNumero(difProyeccion)} (${pctProyeccion === null ? 'N/A' : `${pctProyeccion >= 0 ? '+' : ''}${pctProyeccion.toFixed(1)}%`})`, color: colorPorDif(difProyeccion) },
       ] : []),
     ];
     const anchoColumna = ANCHO_UTIL / columnas.length;
@@ -481,8 +484,8 @@ export async function generarPdfMicrogerencia(nodos: NodoMicrogerencia[], titulo
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(BASE_FS.encabezadoColumna * dim.escala);
     pdf.setTextColor(...COLOR_MUTED);
-    pdf.text('2025', colValor2025, fy, { align: 'right' });
-    pdf.text('2026', colValor2026, fy, { align: 'right' });
+    pdf.text(String(AN), colValor2025, fy, { align: 'right' });
+    pdf.text(String(AA), colValor2026, fy, { align: 'right' });
     pdf.text('Dif', colDif, fy, { align: 'right' });
     fy += 5 * dim.escala;
 
@@ -538,9 +541,9 @@ export async function generarPdfMicrogerencia(nodos: NodoMicrogerencia[], titulo
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(BASE_FS.encabezadoDelitos * dim.escala);
     pdf.setTextColor(...COLOR_MUTED);
-    pdf.text('TOTAL 2025', colTotal2025, fy, { align: 'right' });
-    pdf.text('2025', col2025, fy, { align: 'right' });
-    pdf.text('2026', col2026, fy, { align: 'right' });
+    pdf.text(`TOTAL ${AN}`, colTotal2025, fy, { align: 'right' });
+    pdf.text(String(AN), col2025, fy, { align: 'right' });
+    pdf.text(String(AA), col2026, fy, { align: 'right' });
     pdf.text('Dif', colDif, fy, { align: 'right' });
     pdf.text('%', colPct, fy, { align: 'right' });
     fy += 5 * dim.escala;
