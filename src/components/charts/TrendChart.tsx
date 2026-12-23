@@ -46,7 +46,9 @@ const OFFSET_NORMAL_PX = 16;
 /** Desplazamiento manual (px) de cada número, por «mes|serie». */
 type Desplazamientos = Record<string, { dx: number; dy: number }>;
 
-function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, desplazamientos, onMover }: {
+function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, desplazamientos, onMover, pastilla = false }: {
+  /** Presentación institucional: cada número en una pastilla blanca con borde del color de su serie. */
+  pastilla?: boolean;
   data: Record<string, any>[];
   xKey: string;
   seriesKeys: string[];
@@ -58,6 +60,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, despla
   const arrastre = useRef<{ clave: string; x0: number; y0: number; dx0: number; dy0: number; escala: number } | null>(null);
   const xScale = useXAxisScale();
   const yScale = useYAxisScale();
+  const areaTrazado = usePlotArea();
   if (!xScale || !yScale) return null;
 
   // Límites reales del área de trazado (en píxeles) — para que ninguna
@@ -70,6 +73,18 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, despla
   const limiteSuperior = rangoY ? Math.min(rangoY[0], rangoY[1]) + MARGEN_BORDE_PX : -Infinity;
   const limiteInferior = rangoY ? Math.max(rangoY[0], rangoY[1]) - MARGEN_BORDE_PX : Infinity;
   const dentroDelArea = (y: number) => Math.min(Math.max(y, limiteSuperior), limiteInferior);
+
+  // Tamaño de letra según la separación real entre meses (ver más abajo) —
+  // se calcula antes para que las pastillas separen según su alto real.
+  const posicionesX = data.map((f) => xScale(f[xKey])).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
+  let paso = Infinity;
+  for (let i = 1; i < posicionesX.length; i++) paso = Math.min(paso, posicionesX[i] - posicionesX[i - 1]);
+  const tamanoEtiqueta = Number.isFinite(paso) ? Math.max(9.5, Math.min(pastilla ? 13 : 14, paso * 0.45)) : (pastilla ? 13 : 14);
+  const altoPastilla = Math.round(tamanoEtiqueta * 1.5);
+  // Con pastilla el número se centra verticalmente: se aleja del punto lo
+  // justo para no tapar el marcador, y dos pastillas guardan su alto + aire.
+  const OFFSET = pastilla ? altoPastilla / 2 + 7 : OFFSET_NORMAL_PX;
+  const SEPARACION = pastilla ? Math.max(SEPARACION_MINIMA_PX - 2, altoPastilla + 5) : SEPARACION_MINIMA_PX;
 
   const etiquetas: { x: number; y: number; texto: string; color: string; key: string; clave?: string }[] = [];
 
@@ -101,7 +116,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, despla
 
     if (puntos.length === 1) {
       const p = puntos[0];
-      etiquetas.push({ x, y: dentroDelArea(p.yPunto + p.direccion * OFFSET_NORMAL_PX), texto: formatNumero(p.valor), color: p.color, key: `${indiceFila}-${p.key}`, clave: `${fila[xKey]}|${p.key}` });
+      etiquetas.push({ x, y: dentroDelArea(p.yPunto + p.direccion * OFFSET), texto: formatNumero(p.valor), color: p.color, key: `${indiceFila}-${p.key}`, clave: `${fila[xKey]}|${p.key}` });
       return;
     }
 
@@ -117,7 +132,7 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, despla
     // asumiendo un orden fijo (en vez del orden real de ese mes) es
     // exactamente lo que antes producía un salto enorme y en la dirección
     // equivocada en esos casos.
-    const conPosicionNatural = puntos.map((p) => ({ ...p, yEtiqueta: p.yPunto + p.direccion * OFFSET_NORMAL_PX }));
+    const conPosicionNatural = puntos.map((p) => ({ ...p, yEtiqueta: p.yPunto + p.direccion * OFFSET }));
 
     // Se ordena por posición Y real (la más alta en pantalla primero) y solo
     // se separan los pares CONSECUTIVOS que de verdad queden más cerca que
@@ -130,8 +145,8 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, despla
     const ordenados = [...conPosicionNatural].sort((a, b) => a.yEtiqueta - b.yEtiqueta);
     for (let i = 0; i < ordenados.length - 1; i++) {
       const distancia = ordenados[i + 1].yEtiqueta - ordenados[i].yEtiqueta;
-      if (distancia < SEPARACION_MINIMA_PX) {
-        const faltante = SEPARACION_MINIMA_PX - distancia;
+      if (distancia < SEPARACION) {
+        const faltante = SEPARACION - distancia;
         ordenados[i].yEtiqueta -= faltante / 2;
         ordenados[i + 1].yEtiqueta += faltante / 2;
       }
@@ -144,10 +159,46 @@ function CapaEtiquetasSinColision({ data, xKey, seriesKeys, seriesColors, despla
   // En gráficas angostas (celular, tarjetas pequeñas) los números de meses
   // vecinos se montaban: el tamaño de letra se ajusta a la separación real
   // entre puntos (14 px en escritorio, hasta 9,5 px en pantallas chicas).
-  const posicionesX = data.map((f) => xScale(f[xKey])).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
-  let paso = Infinity;
-  for (let i = 1; i < posicionesX.length; i++) paso = Math.min(paso, posicionesX[i] - posicionesX[i - 1]);
-  const tamanoEtiqueta = Number.isFinite(paso) ? Math.max(9.5, Math.min(14, paso * 0.45)) : 14;
+
+  if (pastilla) {
+    return (
+      <g>
+        {etiquetas.map((e) => {
+          const d = desplazamientos[e.clave ?? ''] ?? { dx: 0, dy: 0 };
+          const ancho = Math.round(e.texto.length * tamanoEtiqueta * 0.62 + 12);
+          // Que la pastilla no se salga por los lados del área (ni tape el eje Y).
+          const xMin = areaTrazado ? areaTrazado.x - 12 : -Infinity;
+          const xMax = areaTrazado ? areaTrazado.x + areaTrazado.width + 24 : Infinity;
+          const cx = Math.min(Math.max(e.x, xMin + ancho / 2), xMax - ancho / 2) + d.dx, cy = e.y + d.dy;
+          return (
+            <g
+              key={e.key}
+              data-etiqueta-tendencia
+              style={{ cursor: arrastre.current?.clave === e.clave ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none' }}
+              onPointerDown={(ev) => {
+                if (!e.clave) return;
+                ev.stopPropagation();
+                const ctm = (ev.currentTarget as SVGGElement).getScreenCTM();
+                arrastre.current = { clave: e.clave, x0: ev.clientX, y0: ev.clientY, dx0: d.dx, dy0: d.dy, escala: ctm?.a || 1 };
+                (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
+              }}
+              onPointerMove={(ev) => {
+                const a = arrastre.current;
+                if (!a || a.clave !== e.clave) return;
+                onMover(a.clave, a.dx0 + (ev.clientX - a.x0) / a.escala, a.dy0 + (ev.clientY - a.y0) / a.escala);
+              }}
+              onPointerUp={(ev) => { arrastre.current = null; (ev.currentTarget as Element).releasePointerCapture?.(ev.pointerId); }}
+              onPointerCancel={() => { arrastre.current = null; }}
+            >
+              <title>Arrastre para acomodar el número</title>
+              <rect x={cx - ancho / 2} y={cy - altoPastilla / 2} width={ancho} height={altoPastilla} rx={altoPastilla / 2.6} fill="#ffffff" fillOpacity={0.94} stroke={e.color} strokeOpacity={0.55} strokeWidth={1.2} />
+              <text x={cx} y={cy} dy="0.35em" textAnchor="middle" fontSize={tamanoEtiqueta} fontWeight={600} fill={e.color} style={{ fontVariantNumeric: 'tabular-nums' }}>{e.texto}</text>
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
 
   return (
     <g>
@@ -249,7 +300,7 @@ function EtiquetasValorMensualAlPie({ data, xKey, seriesKeys, obtenerColor }: {
 // valor más alto entre los años visibles; los N meses con ese máximo mayor se
 // marcan con una franja roja suave, borde rojo punteado y un rótulo arriba
 // («Marzo · 12 casos · máx. 2025»). Solo se usan los datos reales graficados.
-function CapaMaximosMes({ data, xKey, seriesKeys, top }: { data: Record<string, any>[]; xKey: string; seriesKeys: string[]; top: number }) {
+function CapaMaximosMes({ data, xKey, seriesKeys, top, suave = false }: { data: Record<string, any>[]; xKey: string; seriesKeys: string[]; top: number; suave?: boolean }) {
   const xScale = useXAxisScale();
   const area = usePlotArea();
   if (!xScale || !area || top <= 0) return null;
@@ -274,13 +325,80 @@ function CapaMaximosMes({ data, xKey, seriesKeys, top }: { data: Record<string, 
   return (
     <g>
       {maximos.map((m) => (
-        <rect key={m.etiqueta} x={dentro(m.x) - ancho / 2} y={area.y} width={ancho} height={area.height} rx={4} fill="#ef4444" fillOpacity={0.07} stroke="#dc2626" strokeWidth={1.4} strokeDasharray="5 3" />
+        suave
+          ? <rect key={m.etiqueta} x={dentro(m.x) - ancho / 2} y={area.y + 2} width={ancho} height={area.height - 2} rx={9} fill="#ef4444" fillOpacity={0.055} stroke="#e11d48" strokeOpacity={0.7} strokeWidth={1.3} strokeDasharray="6 4" pointerEvents="none" />
+          : <rect key={m.etiqueta} x={dentro(m.x) - ancho / 2} y={area.y} width={ancho} height={area.height} rx={4} fill="#ef4444" fillOpacity={0.07} stroke="#dc2626" strokeWidth={1.4} strokeDasharray="5 3" />
       ))}
     </g>
   );
 }
 
-export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValores, seriesColors, mostrarLineaTendencia, mostrarValorMensualAlPie, resaltarMaximos = 0, sinAnimacion = false }: {
+// Paleta institucional de la Tendencia Mensual (proyección y tendencia).
+export const COLOR_PROYECCION_INST = '#E5A33B';
+export const COLOR_TENDENCIA_INST = '#E45B35';
+
+/** Marcador en rombo (año más reciente en la presentación institucional). */
+function Rombo({ cx, cy, color, r, relleno = false }: { cx?: number; cy?: number; color: string; r: number; relleno?: boolean }) {
+  if (cx == null || cy == null || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+  return <path d={`M${cx},${cy - r} L${cx + r},${cy} L${cx},${cy + r} L${cx - r},${cy} Z`} fill={relleno ? color : '#ffffff'} stroke={relleno ? '#ffffff' : color} strokeWidth={relleno ? 2 : 2.2} strokeLinejoin="round" />;
+}
+
+/** Recuadro del mes: casos de cada año, diferencia, variación % y proyección. */
+function TooltipInstitucional({ active, payload, label, seriesKeys, colores, colorProyeccion }: {
+  active?: boolean; payload?: { payload?: Record<string, any> }[]; label?: string | number;
+  seriesKeys: string[]; colores: string[]; colorProyeccion: string;
+}) {
+  const fila = payload?.[0]?.payload;
+  if (!active || !fila) return null;
+  const primera = seriesKeys[0], ultima = seriesKeys[seriesKeys.length - 1];
+  const vA = fila[primera], vB = fila[ultima];
+  const comparable = seriesKeys.length > 1 && typeof vA === 'number' && typeof vB === 'number';
+  const dif = comparable ? vB - vA : null;
+  const pct = comparable && vA > 0 ? ((vB - vA) / vA) * 100 : null;
+  const colorDif = dif == null || dif === 0 ? '#475569' : dif > 0 ? '#dc2626' : '#15803d';
+  const proy = fila._proyeccion;
+  return (
+    <div className="min-w-[180px] rounded-xl border border-slate-200 bg-white/97 px-3 py-2.5 text-[12.5px] shadow-lg" style={{ backgroundColor: 'rgba(255,255,255,0.97)' }}>
+      <p className="mb-1.5 border-b border-slate-100 pb-1 text-[13px] font-bold text-[#10233f]">{label}</p>
+      {seriesKeys.map((k, i) => (
+        <p key={k} className="flex items-center justify-between gap-4 py-[1px]">
+          <span className="flex items-center gap-1.5 font-semibold" style={{ color: colores[i] }}>
+            <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: colores[i] }} />Casos {k}
+          </span>
+          <span className="font-bold tabular-nums text-slate-800">{typeof fila[k] === 'number' ? formatNumero(fila[k]) : '—'}</span>
+        </p>
+      ))}
+      {comparable && (
+        <>
+          <p className="mt-1 flex items-center justify-between gap-4 border-t border-slate-100 pt-1">
+            <span className="text-slate-500">Diferencia</span>
+            <span className="font-bold tabular-nums" style={{ color: colorDif }}>{dif! > 0 ? '+' : ''}{formatNumero(dif!)}</span>
+          </p>
+          <p className="flex items-center justify-between gap-4">
+            <span className="text-slate-500">Variación</span>
+            <span className="font-bold tabular-nums" style={{ color: colorDif }}>{pct == null ? 'No calculable' : `${pct > 0 ? '+' : ''}${pct.toFixed(1).replace('.', ',')} %`}</span>
+          </p>
+        </>
+      )}
+      {typeof proy === 'number' && (
+        <p className="mt-1 flex items-center justify-between gap-4 border-t border-slate-100 pt-1">
+          <span className="font-semibold" style={{ color: colorProyeccion }}>Proyección</span>
+          <span className="font-bold tabular-nums text-slate-800">{formatNumero(Math.round(proy))}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValores, seriesColors, mostrarLineaTendencia, mostrarValorMensualAlPie, resaltarMaximos = 0, sinAnimacion = false, institucional = false }: {
+  /**
+   * Presentación institucional (Tendencia Mensual del dashboard): números en
+   * pastillas del color de su serie, último año con marcador de rombo y línea
+   * más gruesa, proyección ámbar punteada, tendencia naranja discontinua,
+   * cuadrícula solo horizontal y recuadro flotante con el detalle del mes.
+   * Solo cambia la apariencia: los datos y cálculos llegan iguales.
+   */
+  institucional?: boolean;
   /** Láminas para descargar: sin animación, para que la imagen salga completa. */
   sinAnimacion?: boolean;
   // Marca con recuadro rojo los N meses con más casos (0 = no marcar).
@@ -313,6 +431,8 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
   // Números acomodados a mano (se conservan mientras la gráfica esté abierta).
   const [desplazamientos, setDesplazamientos] = useState<Desplazamientos>({});
   const movidos = Object.keys(desplazamientos).length;
+  const colorTendencia = institucional ? COLOR_TENDENCIA_INST : '#ea580c';
+  const colorProyeccion = institucional ? COLOR_PROYECCION_INST : '#fdba74';
 
   return (
     <div className="relative">
@@ -341,34 +461,41 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
         {seriesKeys.map((k, i) => (
           <span key={k} data-export-leyenda-item data-color={seriesColors?.[k] ?? COLORES[i % COLORES.length]}>{k}</span>
         ))}
-        {mostrarLineaTendencia && <span data-export-leyenda-item data-color="#ea580c">Tendencia</span>}
-        {mostrarLineaTendencia && <span data-export-leyenda-item data-color="#fdba74">Proyección</span>}
+        {mostrarLineaTendencia && <span data-export-leyenda-item data-color={colorTendencia}>Tendencia</span>}
+        {mostrarLineaTendencia && <span data-export-leyenda-item data-color={colorProyeccion}>Proyección</span>}
       </div>
       <ResponsiveContainer width="100%" height={height} onResize={(w) => setAnchoGrafica(w)}>
       <LineChart data={data} margin={{ top: 34, right: 30, left: 4, bottom: mostrarValorMensualAlPie ? 10 + seriesKeys.length * 13 : 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+        {institucional
+          ? <CartesianGrid vertical={false} stroke="#e9eef4" />
+          : <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />}
+        {institucional && resaltarMaximos > 0 && <CapaMaximosMes data={data} xKey={xKey} seriesKeys={seriesKeys} top={resaltarMaximos} suave />}
         <XAxis
           dataKey={xKey}
-          tick={{ fontSize: 11, fill: '#64748b' }}
-          axisLine={{ stroke: '#e2e8f0' }}
+          tick={institucional ? { fontSize: 11.5, fill: '#334155', fontWeight: 500 } : { fontSize: 11, fill: '#64748b' }}
+          axisLine={{ stroke: institucional ? '#94a3b8' : '#e2e8f0' }}
+          tickLine={institucional ? false : undefined}
           minTickGap={data.length > 40 ? 24 : 8}
           interval={data.length <= 12 ? 0 : 'preserveEnd'}
           tickFormatter={(v: string) => (data.length > 9 && typeof v === 'string' && /^[A-Za-zÁÉÍÓÚáéíóúñ]+$/.test(v) && anchoGrafica > 0 && anchoGrafica / data.length < 62 ? v.slice(0, 3) : v)}
         />
-        <YAxis domain={[0, (max: number) => Math.ceil(max * 1.18)]} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={{ stroke: '#e2e8f0' }} width={40} />
+        <YAxis domain={[0, (max: number) => Math.ceil(max * 1.18)]} tick={{ fontSize: 12, fill: institucional ? '#475569' : '#64748b' }} axisLine={institucional ? false : { stroke: '#e2e8f0' }} tickLine={institucional ? false : undefined} width={40} />
         {/* Con los números visibles sobre cada punto no se muestra el recuadro
             flotante al pasar el mouse (tapaba la gráfica). Solo queda en series
             largas, donde los números no se dibujan y es la única forma de ver el valor. */}
-        {!mostrar && <Tooltip contentStyle={{ borderRadius: 8, fontSize: 13, border: '1px solid #e2e8f0' }} />}
+        {institucional
+          ? <Tooltip cursor={{ stroke: '#94a3b8', strokeWidth: 1, strokeDasharray: '3 3' }} content={(props: any) => <TooltipInstitucional {...props} seriesKeys={seriesKeys} colores={seriesKeys.map((k, i) => seriesColors?.[k] ?? COLORES[i % COLORES.length])} colorProyeccion={colorProyeccion} />} />
+          : !mostrar && <Tooltip contentStyle={{ borderRadius: 8, fontSize: 13, border: '1px solid #e2e8f0' }} />}
         <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
         {mostrarLineaTendencia && (
           <Line
             type="monotone"
             dataKey="_tendencia"
             name="Tendencia"
-            stroke="#ea580c"
+            stroke={colorTendencia}
             strokeWidth={2}
-            strokeDasharray="6 4"
+            strokeDasharray={institucional ? '8 5' : '6 4'}
+            legendType={institucional ? 'plainline' : undefined}
             dot={false}
             activeDot={false}
             isAnimationActive={false}
@@ -383,18 +510,39 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
             // pero más clara y con un patrón punteado distinto — para que
             // sea inequívoco que esta parte es una estimación hacia
             // adelante, nunca un dato real observado.
-            stroke="#fdba74"
-            strokeWidth={2}
-            strokeDasharray="2 3"
+            stroke={colorProyeccion}
+            strokeWidth={institucional ? 2.2 : 2}
+            strokeDasharray={institucional ? '1.5 4' : '2 3'}
+            strokeLinecap={institucional ? 'round' : undefined}
+            legendType={institucional ? 'plainline' : undefined}
             dot={false}
             activeDot={false}
             isAnimationActive={false}
             connectNulls
           />
         )}
-        {resaltarMaximos > 0 && <CapaMaximosMes data={data} xKey={xKey} seriesKeys={seriesKeys} top={resaltarMaximos} />}
+        {!institucional && resaltarMaximos > 0 && <CapaMaximosMes data={data} xKey={xKey} seriesKeys={seriesKeys} top={resaltarMaximos} />}
         {seriesKeys.map((k, i) => {
           const color = seriesColors?.[k] ?? COLORES[i % COLORES.length];
+          if (institucional) {
+            // Año más reciente: línea un poco más gruesa y marcador de rombo;
+            // los demás, marcador circular. Mismo color en línea, marcador,
+            // número y leyenda.
+            const rombo = i === seriesKeys.length - 1 && seriesKeys.length > 1;
+            return (
+              <Line
+                key={k}
+                type="monotone"
+                dataKey={k}
+                stroke={color}
+                strokeWidth={rombo ? 3.2 : 2.4}
+                legendType={rombo ? 'diamond' : 'circle'}
+                dot={data.length <= 40 ? (rombo ? <Rombo color={color} r={5} /> : { r: 4, fill: '#ffffff', stroke: color, strokeWidth: 2.2 }) : false}
+                activeDot={rombo ? <Rombo color={color} r={7} relleno /> : { r: 6, fill: color, stroke: '#ffffff', strokeWidth: 2 }}
+                isAnimationActive={!sinAnimacion}
+              />
+            );
+          }
           return (
             <Line
               key={k}
@@ -416,6 +564,7 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
             seriesColors={(i) => seriesColors?.[seriesKeys[i]] ?? COLORES[i % COLORES.length]}
             desplazamientos={desplazamientos}
             onMover={(clave, dx, dy) => setDesplazamientos((prev) => ({ ...prev, [clave]: { dx, dy } }))}
+            pastilla={institucional}
           />
         )}
         {mostrarValorMensualAlPie && (

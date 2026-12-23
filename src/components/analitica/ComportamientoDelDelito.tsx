@@ -205,7 +205,10 @@ export function ComportamientoDelDelito({ height = 300, descargable, titulo = 'T
   const seriesKeys = aniosMostrados.map(String);
   const [aniosOcultos, setAniosOcultos] = useState<Set<string>>(new Set());
   const seriesKeysVisibles = seriesKeys.filter((k) => !aniosOcultos.has(k));
-  const coloresSeries = Object.fromEntries(seriesKeys.map((k, i) => [k, colorAnio(i, seriesKeys.length)]));
+  // Identidad cromática de la Tendencia Mensual: año anterior azul
+  // institucional, año actual verde tecnológico (línea, marcador, número,
+  // leyenda, botón y barras de la vista anual con el mismo color).
+  const coloresSeries = Object.fromEntries(seriesKeys.map((k, i) => [k, i === 0 ? '#173B70' : i === seriesKeys.length - 1 ? '#19A66A' : colorAnio(i, seriesKeys.length)]));
   // Totales por año: SOLO el periodo evaluable de cada año.
   const datosAnuales = seriesKeysVisibles.map((k) => ({ anio: k, casos: totalesPeriodo[k] ?? 0, color: coloresSeries[k] }));
   const esAcumulado = !esDiaria && modo === 'acumulado';
@@ -263,6 +266,7 @@ export function ComportamientoDelDelito({ height = 300, descargable, titulo = 'T
             mostrarLineaTendencia={mostrarTendencia && seriesKeysVisibles.length === seriesKeys.length}
             mostrarValorMensualAlPie={esAcumulado}
             height={height}
+            institucional
           />
           {/* data-ocultar-en-descarga: estos tres bloques (Tendencia/
               Comparación/Proyección) se ven normalmente en el dashboard, pero
