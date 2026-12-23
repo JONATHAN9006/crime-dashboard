@@ -343,53 +343,6 @@ function Rombo({ cx, cy, color, r, relleno = false }: { cx?: number; cy?: number
   return <path d={`M${cx},${cy - r} L${cx + r},${cy} L${cx},${cy + r} L${cx - r},${cy} Z`} fill={relleno ? color : '#ffffff'} stroke={relleno ? '#ffffff' : color} strokeWidth={relleno ? 2 : 2.2} strokeLinejoin="round" />;
 }
 
-/** Recuadro del mes: casos de cada año, diferencia, variación % y proyección. */
-function TooltipInstitucional({ active, payload, label, seriesKeys, colores, colorProyeccion }: {
-  active?: boolean; payload?: { payload?: Record<string, any> }[]; label?: string | number;
-  seriesKeys: string[]; colores: string[]; colorProyeccion: string;
-}) {
-  const fila = payload?.[0]?.payload;
-  if (!active || !fila) return null;
-  const primera = seriesKeys[0], ultima = seriesKeys[seriesKeys.length - 1];
-  const vA = fila[primera], vB = fila[ultima];
-  const comparable = seriesKeys.length > 1 && typeof vA === 'number' && typeof vB === 'number';
-  const dif = comparable ? vB - vA : null;
-  const pct = comparable && vA > 0 ? ((vB - vA) / vA) * 100 : null;
-  const colorDif = dif == null || dif === 0 ? '#475569' : dif > 0 ? '#dc2626' : '#15803d';
-  const proy = fila._proyeccion;
-  return (
-    <div className="min-w-[180px] rounded-xl border border-slate-200 bg-white/97 px-3 py-2.5 text-[12.5px] shadow-lg" style={{ backgroundColor: 'rgba(255,255,255,0.97)' }}>
-      <p className="mb-1.5 border-b border-slate-100 pb-1 text-[13px] font-bold text-[#10233f]">{label}</p>
-      {seriesKeys.map((k, i) => (
-        <p key={k} className="flex items-center justify-between gap-4 py-[1px]">
-          <span className="flex items-center gap-1.5 font-semibold" style={{ color: colores[i] }}>
-            <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: colores[i] }} />Casos {k}
-          </span>
-          <span className="font-bold tabular-nums text-slate-800">{typeof fila[k] === 'number' ? formatNumero(fila[k]) : '—'}</span>
-        </p>
-      ))}
-      {comparable && (
-        <>
-          <p className="mt-1 flex items-center justify-between gap-4 border-t border-slate-100 pt-1">
-            <span className="text-slate-500">Diferencia</span>
-            <span className="font-bold tabular-nums" style={{ color: colorDif }}>{dif! > 0 ? '+' : ''}{formatNumero(dif!)}</span>
-          </p>
-          <p className="flex items-center justify-between gap-4">
-            <span className="text-slate-500">Variación</span>
-            <span className="font-bold tabular-nums" style={{ color: colorDif }}>{pct == null ? 'No calculable' : `${pct > 0 ? '+' : ''}${pct.toFixed(1).replace('.', ',')} %`}</span>
-          </p>
-        </>
-      )}
-      {typeof proy === 'number' && (
-        <p className="mt-1 flex items-center justify-between gap-4 border-t border-slate-100 pt-1">
-          <span className="font-semibold" style={{ color: colorProyeccion }}>Proyección</span>
-          <span className="font-bold tabular-nums text-slate-800">{formatNumero(Math.round(proy))}</span>
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValores, seriesColors, mostrarLineaTendencia, mostrarValorMensualAlPie, resaltarMaximos = 0, sinAnimacion = false, institucional = false }: {
   /**
    * Presentación institucional (Tendencia Mensual del dashboard): números en
@@ -483,9 +436,8 @@ export function TrendChart({ data, xKey, seriesKeys, height = 300, mostrarValore
         {/* Con los números visibles sobre cada punto no se muestra el recuadro
             flotante al pasar el mouse (tapaba la gráfica). Solo queda en series
             largas, donde los números no se dibujan y es la única forma de ver el valor. */}
-        {institucional
-          ? <Tooltip cursor={{ stroke: '#94a3b8', strokeWidth: 1, strokeDasharray: '3 3' }} content={(props: any) => <TooltipInstitucional {...props} seriesKeys={seriesKeys} colores={seriesKeys.map((k, i) => seriesColors?.[k] ?? COLORES[i % COLORES.length])} colorProyeccion={colorProyeccion} />} />
-          : !mostrar && <Tooltip contentStyle={{ borderRadius: 8, fontSize: 13, border: '1px solid #e2e8f0' }} />}
+        {/* Sin recuadro flotante al pasar el mouse (a pedido): los números ya están sobre cada punto. */}
+        {!mostrar && <Tooltip contentStyle={{ borderRadius: 8, fontSize: 13, border: '1px solid #e2e8f0' }} />}
         <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
         {mostrarLineaTendencia && (
           <Line
