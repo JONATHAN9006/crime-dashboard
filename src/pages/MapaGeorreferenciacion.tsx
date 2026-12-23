@@ -69,7 +69,10 @@ L.Icon.Default.mergeOptions({
 
 const CENTRO_DEFECTO: [number, number] = [2.4448, -76.6147];
 
-const SIN_BARRIO: ReadonlySet<string> = new Set(['barrioHecho']);
+// El filtro «Barrio» del mapa SOLO agrega la flecha, el recuadro, el nombre y
+// los casos de esos barrios al Top 3/5: no recorta el mapa de calor, los
+// puntos, la capa de barrios ni el encuadre (a pedido).
+const BARRIO_SOLO_FLECHAS = true;
 const DIMENSIONES: { valor: 'estacion' | 'cuadrante' | 'barrioHecho'; etiqueta: string; getter: (r: CrimeRecord) => string }[] = [
   { valor: 'estacion', etiqueta: 'Estación', getter: (r) => r.estacion },
   { valor: 'cuadrante', etiqueta: 'Cuadrante', getter: (r) => r.cuadrante },
@@ -757,7 +760,7 @@ function MapaGeorreferenciacionContenido() {
   // ahora viven en utils/fechaPunto.ts — compartidas con Microgerencia,
   // ver import arriba.)
 
-  const [filteredRecords, cumpleFiltrosMapa] = useMemo(() => {
+  const [filteredRecords] = useMemo(() => {
     // El CAI se compara normalizado (mismo criterio de formatoCaiCanonico +
     // normalizar) porque la opción elegida es el nombre CANÓNICO, mientras
     // que el registro puede traer una variante con espacios/mayúsculas
@@ -788,7 +791,7 @@ function MapaGeorreferenciacionContenido() {
       (ignorar.has('estacion') || filtrosMapa.estacion.length === 0 || filtrosMapa.estacion.includes(r.estacion)) &&
       (ignorar.has('cai') || caiSeleccionadosNorm.length === 0 || caiSeleccionadosNorm.includes(normalizar(formatoCaiCanonico(r.cai)))) &&
       (ignorar.has('cuadrante') || filtrosMapa.cuadrante.length === 0 || filtrosMapa.cuadrante.includes(r.cuadrante)) &&
-      (ignorar.has('barrioHecho') || filtrosMapa.barrioHecho.length === 0 || filtrosMapa.barrioHecho.includes(r.barrioHecho)) &&
+      (BARRIO_SOLO_FLECHAS || ignorar.has('barrioHecho') || filtrosMapa.barrioHecho.length === 0 || filtrosMapa.barrioHecho.includes(r.barrioHecho)) &&
       (!filtrosMapa.fechaInicial || (r.fecha && r.fecha >= new Date(filtrosMapa.fechaInicial))) &&
       (!filtrosMapa.fechaFinal || (r.fecha && r.fecha <= new Date(filtrosMapa.fechaFinal + 'T23:59:59'))) &&
       (!fechaInicialGlobal || (r.fecha && r.fecha >= new Date(fechaInicialGlobal))) &&
@@ -1634,7 +1637,7 @@ function MapaGeorreferenciacionContenido() {
           if (!ventanasPeriodos.some((v) => fechaPunto >= v.inicio && fechaPunto <= v.fin)) return false;
         }
         // Barrios elegidos: solo los puntos de esos barrios (ver arriba).
-        if (barriosElegidosNorm.size > 0 && !perteneceABarriosElegidos(p)) return false;
+        if (!BARRIO_SOLO_FLECHAS && barriosElegidosNorm.size > 0 && !perteneceABarriosElegidos(p)) return false;
         return true;
       });
 
@@ -1731,7 +1734,7 @@ function MapaGeorreferenciacionContenido() {
 
   const puntosDelBarrioSeleccionado = useMemo(() => {
     // Con uno o VARIOS barrios elegidos, el mapa se encuadra en sus casos.
-    if (filtrosMapa.barrioHecho.length === 0) return [];
+    if (BARRIO_SOLO_FLECHAS || filtrosMapa.barrioHecho.length === 0) return [];
     // Todos los elegidos tienen polígono: se encuadra su extensión (no se
     // vuelve a mover al cambiar delito o fecha).
     if (poligonosElegidos.length === barriosElegidosNorm.size) {
@@ -1813,14 +1816,12 @@ function MapaGeorreferenciacionContenido() {
   // Polígonos de barrio (si hay una capa de barrios cargada en el mapa),
   // por nombre normalizado — solo para ubicar mejor la flecha.
   const poligonosBarrio = poligonosTodosBarrios;
-  // El Top 3/5 se calcula con todos los filtros MENOS el de barrio: los
-  // barrios elegidos en ese filtro se AGREGAN al top (no lo reemplazan).
-  // Antes, al elegir p. ej. «Alfonso López» los registros quedaban solo de
-  // ese barrio y el top desaparecía.
-  const registrosParaFlechas = useMemo(() => {
-    const base = filtrosMapa.barrioHecho.length > 0 ? records.filter((r) => cumpleFiltrosMapa(r, SIN_BARRIO)) : filteredRecords;
-    return pantallaCompleta && seleccionDelitos ? base.filter((r) => r.delito === seleccionDelitos) : base;
-  }, [filteredRecords, records, cumpleFiltrosMapa, filtrosMapa.barrioHecho.length, pantallaCompleta, seleccionDelitos]);
+  // El Top 3/5 sale de los registros del mapa (el filtro Barrio no los
+  // recorta): los barrios elegidos se AGREGAN al top, no lo reemplazan.
+  const registrosParaFlechas = useMemo(
+    () => (pantallaCompleta && seleccionDelitos ? filteredRecords.filter((r) => r.delito === seleccionDelitos) : filteredRecords),
+    [filteredRecords, pantallaCompleta, seleccionDelitos],
+  );
   // Barrios agregados a las flechas = los elegidos en el filtro "Barrio" de
   // "Filtros de visualización" (no hay una segunda lista aparte).
   const barriosManuales = filtrosMapa.barrioHecho;
@@ -1990,7 +1991,7 @@ function MapaGeorreferenciacionContenido() {
   // Con barrios elegidos, la capa de barrios se dibuja SOLO con sus polígonos.
   const geojsonEnPantalla = useMemo(() => {
     const m = new Map<string, unknown>();
-    if (barriosElegidosNorm.size === 0) return m;
+    if (BARRIO_SOLO_FLECHAS || barriosElegidosNorm.size === 0) return m;
     for (const capa of capas) {
       const campo = camposUnionAutoDetectados.get(capa.id) ?? null;
       if (!esCapaDeBarrios(capa, campo)) continue;
