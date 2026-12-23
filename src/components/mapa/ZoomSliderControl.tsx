@@ -3,66 +3,82 @@ import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 
 /**
- * Control de zoom con una barra deslizante en vez de los botones +/- de
- * Leaflet — a pedido explícito. Se coloca DENTRO de <MapContainer> (usa
- * useMap()). Debe usarse junto con <MapContainer zoomControl={false}>
- * para que no queden los dos controles de zoom a la vez.
+ * Control de zoom con barra deslizante (sin los botones +/- de Leaflet).
+ * Va DENTRO de <MapContainer zoomControl={false}> (usa useMap()).
+ *
+ * El zoom avanza de a poco (pasos de ¼ de nivel) y se ve en porcentaje:
+ * 100 % = zoom con el que abre el mapa; cada nivel completo duplica
+ * (200 %, 400 %…) o reduce a la mitad (50 %). Se puede escribir el
+ * porcentaje exacto o usar los botones + / −.
  */
-export function ZoomSliderControl() {
+const PASO = 0.25;
+
+export function ZoomSliderControl({ zoomBase = 12 }: { zoomBase?: number }) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
+  const [textoPct, setTextoPct] = useState<string | null>(null);
   const minZoom = map.getMinZoom() || 3;
   const maxZoom = map.getMaxZoom() && map.getMaxZoom() !== Infinity ? map.getMaxZoom() : 18;
   const contenedorRef = useRef<HTMLDivElement>(null);
 
-  // Si el usuario hace zoom con la rueda del mouse, pellizco táctil, o
-  // doble clic, la barra se actualiza sola para reflejar el zoom real.
+  // Rueda del mouse, pellizco o doble clic: la barra refleja el zoom real.
   useEffect(() => {
     const actualizar = () => setZoom(map.getZoom());
+    map.on('zoom', actualizar);
     map.on('zoomend', actualizar);
-    return () => { map.off('zoomend', actualizar); };
+    return () => { map.off('zoom', actualizar); map.off('zoomend', actualizar); };
   }, [map]);
 
-  // El React onMouseDown/stopPropagation NO alcanza a bloquear el arrastre
-  // del mapa — Leaflet engancha sus propios eventos nativos (mousedown,
-  // touchstart) directamente sobre el contenedor del mapa para iniciar el
-  // "pan", y esos escuchas nativos pueden dispararse antes de que React
-  // procese el evento sintético, sin importar cuántos stopPropagation se
-  // pongan del lado de React. Por eso el clic para arrastrar la barra
-  // nunca funcionaba: el mapa "se robaba" el gesto para sí mismo. La
-  // forma correcta (la que usa el propio Leaflet para sus controles
-  // nativos) es L.DomEvent.disableClickPropagation/disableScrollPropagation,
-  // que desactiva esos escuchas nativos específicamente para este
-  // elemento.
+  // Leaflet engancha sus eventos nativos de arrastre sobre el contenedor;
+  // así se desactivan para este control (como hacen sus controles nativos).
   useEffect(() => {
     if (!contenedorRef.current) return;
     L.DomEvent.disableClickPropagation(contenedorRef.current);
     L.DomEvent.disableScrollPropagation(contenedorRef.current);
   }, []);
 
+  const limitar = (z: number) => Math.min(maxZoom, Math.max(minZoom, Math.round(z * 20) / 20));
+  const irA = (z: number) => { const n = limitar(z); setZoom(n); map.setZoom(n); };
+  const pct = Math.round(Math.pow(2, zoom - zoomBase) * 100);
+  const aplicarPct = (texto: string) => {
+    const v = Number(texto.replace('%', '').replace(',', '.').trim());
+    if (Number.isFinite(v) && v > 0) irA(zoomBase + Math.log2(v / 100));
+    setTextoPct(null);
+  };
+  const boton = 'flex h-5 w-6 items-center justify-center rounded text-[13px] font-bold leading-none text-[#10233f] hover:bg-slate-100';
+
   return (
     <div
       ref={contenedorRef}
-      className="leaflet-bar leaflet-control flex flex-col items-center gap-1 bg-white p-1.5 rounded shadow"
-      style={{ position: 'absolute', top: 80, left: 10, zIndex: 1000, height: 140 }}
+      className="leaflet-bar leaflet-control flex flex-col items-center gap-1 rounded bg-white p-1.5 shadow"
+      style={{ position: 'absolute', top: 80, left: 10, zIndex: 1000 }}
     >
-      <span className="text-[10px] font-semibold text-slate-500">+</span>
+      <button type="button" className={boton} onClick={() => irA(Math.round((zoom + PASO) / PASO) * PASO)} title="Acercar (¼ de nivel)" aria-label="Acercar">+</button>
       <input
         type="range"
         min={minZoom}
         max={maxZoom}
-        step={1}
+        step={0.05}
         value={zoom}
-        onChange={(e) => {
-          const nuevoZoom = Number(e.target.value);
-          setZoom(nuevoZoom);
-          map.setZoom(nuevoZoom);
-        }}
+        onChange={(e) => irA(Number(e.target.value))}
         // Barra vertical — se logra rotando un input horizontal normal.
         style={{ writingMode: 'vertical-lr' as any, direction: 'rtl', width: 20, height: 100, cursor: 'pointer' }}
-        title={`Zoom: ${zoom}`}
+        title={`Zoom: ${pct} %`}
+        aria-label="Zoom del mapa"
       />
-      <span className="text-[10px] font-semibold text-slate-500">−</span>
+      <button type="button" className={boton} onClick={() => irA(Math.round((zoom - PASO) / PASO) * PASO)} title="Alejar (¼ de nivel)" aria-label="Alejar">−</button>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={textoPct ?? `${pct}%`}
+        onFocus={(e) => { setTextoPct(String(pct)); requestAnimationFrame(() => e.target.select()); }}
+        onChange={(e) => setTextoPct(e.target.value)}
+        onBlur={(e) => aplicarPct(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setTextoPct(null); (e.target as HTMLInputElement).blur(); } }}
+        title="Escriba el porcentaje de zoom (100 % = vista inicial) y presione Enter"
+        aria-label="Porcentaje de zoom"
+        className="w-[46px] rounded border border-slate-200 px-0.5 py-0.5 text-center text-[10.5px] font-semibold tabular-nums text-[#10233f] focus:border-[#116762] focus:outline-none"
+      />
     </div>
   );
 }

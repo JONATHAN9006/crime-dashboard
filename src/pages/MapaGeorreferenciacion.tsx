@@ -3435,7 +3435,12 @@ function MapaGeorreferenciacionContenido() {
             </div>
           )}
 
-          <MapContainer center={CENTRO_DEFECTO} zoom={12} zoomControl={false} style={{ height: '100%', width: '100%' }}>
+          <MapContainer
+            center={CENTRO_DEFECTO} zoom={12} zoomControl={false} style={{ height: '100%', width: '100%' }}
+            // Zoom fino: la rueda del mouse avanza de a poco (≈ ¼ de nivel por paso),
+            // para encuadrar justo lo que se quiere (antes saltaba nivel por nivel).
+            zoomSnap={0.05} zoomDelta={0.25} wheelPxPerZoomLevel={300} wheelDebounceTime={50}
+          >
             <ZoomSliderControl />
             <LimitarAPopayan />
             <ScaleControl position="bottomleft" imperial={false} />
