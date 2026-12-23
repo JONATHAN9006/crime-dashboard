@@ -69,6 +69,7 @@ L.Icon.Default.mergeOptions({
 
 const CENTRO_DEFECTO: [number, number] = [2.4448, -76.6147];
 
+const SIN_BARRIO: ReadonlySet<string> = new Set(['barrioHecho']);
 const DIMENSIONES: { valor: 'estacion' | 'cuadrante' | 'barrioHecho'; etiqueta: string; getter: (r: CrimeRecord) => string }[] = [
   { valor: 'estacion', etiqueta: 'Estación', getter: (r) => r.estacion },
   { valor: 'cuadrante', etiqueta: 'Cuadrante', getter: (r) => r.cuadrante },
@@ -756,7 +757,7 @@ function MapaGeorreferenciacionContenido() {
   // ahora viven en utils/fechaPunto.ts — compartidas con Microgerencia,
   // ver import arriba.)
 
-  const [filteredRecords] = useMemo(() => {
+  const [filteredRecords, cumpleFiltrosMapa] = useMemo(() => {
     // El CAI se compara normalizado (mismo criterio de formatoCaiCanonico +
     // normalizar) porque la opción elegida es el nombre CANÓNICO, mientras
     // que el registro puede traer una variante con espacios/mayúsculas
@@ -1812,10 +1813,14 @@ function MapaGeorreferenciacionContenido() {
   // Polígonos de barrio (si hay una capa de barrios cargada en el mapa),
   // por nombre normalizado — solo para ubicar mejor la flecha.
   const poligonosBarrio = poligonosTodosBarrios;
-  const registrosParaFlechas = useMemo(
-    () => (pantallaCompleta && seleccionDelitos ? filteredRecords.filter((r) => r.delito === seleccionDelitos) : filteredRecords),
-    [filteredRecords, pantallaCompleta, seleccionDelitos],
-  );
+  // El Top 3/5 se calcula con todos los filtros MENOS el de barrio: los
+  // barrios elegidos en ese filtro se AGREGAN al top (no lo reemplazan).
+  // Antes, al elegir p. ej. «Alfonso López» los registros quedaban solo de
+  // ese barrio y el top desaparecía.
+  const registrosParaFlechas = useMemo(() => {
+    const base = filtrosMapa.barrioHecho.length > 0 ? records.filter((r) => cumpleFiltrosMapa(r, SIN_BARRIO)) : filteredRecords;
+    return pantallaCompleta && seleccionDelitos ? base.filter((r) => r.delito === seleccionDelitos) : base;
+  }, [filteredRecords, records, cumpleFiltrosMapa, filtrosMapa.barrioHecho.length, pantallaCompleta, seleccionDelitos]);
   // Barrios agregados a las flechas = los elegidos en el filtro "Barrio" de
   // "Filtros de visualización" (no hay una segunda lista aparte).
   const barriosManuales = filtrosMapa.barrioHecho;
