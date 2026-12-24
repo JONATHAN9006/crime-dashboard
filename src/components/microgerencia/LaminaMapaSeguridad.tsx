@@ -226,6 +226,19 @@ export function MapaSeguridadGeneral({ datos, delitos, solo }: { datos: DatosMic
     );
   }
 
+  // Mientras se arma Popayán con las capas del dashboard: base nítida y el
+  // aviso de carga (data-mapa-cargando hace que la descarga/el informe
+  // ESPERE). Antes se veía —y se capturaba— la imagen de respaldo borrosa.
+  if (!pieza.listo) {
+    return (
+      <div className="absolute inset-0" data-mapa-seguridad-general data-mapa-cargando>
+        <BaseMunicipiosVectorial />
+        <div className="absolute grid place-items-center text-[11px] font-semibold text-slate-500" style={{ left: `${(CAJA_POPAYAN.x / BASE) * 100}%`, top: `${(CAJA_POPAYAN.y / BASE) * 100}%`, width: `${(CAJA_POPAYAN.w / BASE) * 100}%`, height: `${(CAJA_POPAYAN.h / BASE) * 100}%` }}>Cargando mapa…</div>
+      </div>
+    );
+  }
+
+  // Respaldo (solo si no se encuentra la capa de CAI del dashboard).
   const maxCasos = Math.max(1, ...manchas.map((m) => m.casos));
   return (
     <div className="absolute inset-0" data-mapa-seguridad-general>
