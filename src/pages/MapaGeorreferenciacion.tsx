@@ -73,6 +73,15 @@ const CENTRO_DEFECTO: [number, number] = [2.4448, -76.6147];
 // los casos de esos barrios al Top 3/5: no recorta el mapa de calor, los
 // puntos, la capa de barrios ni el encuadre (a pedido).
 const BARRIO_SOLO_FLECHAS = true;
+
+const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+/** Color inicial de cada mes (bien distintos entre sí); cada uno se puede cambiar. */
+const COLOR_MES_AUTO = ['#dc2626', '#2563eb', '#16a34a', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#4f46e5', '#0d9488', '#a16207'];
+/** Mes (1–12) de un punto, según la columna de fecha de su capa. */
+function mesDePunto(p: { fila: Record<string, any> }, columna: string | null): number | null {
+  const f = extraerFechaDePunto(p, columna) ?? (p.fila?.FECHA_HECHO instanceof Date ? p.fila.FECHA_HECHO : null);
+  return f && !Number.isNaN(f.getTime()) ? f.getMonth() + 1 : null;
+}
 const DIMENSIONES: { valor: 'estacion' | 'cuadrante' | 'barrioHecho'; etiqueta: string; getter: (r: CrimeRecord) => string }[] = [
   { valor: 'estacion', etiqueta: 'Estación', getter: (r) => r.estacion },
   { valor: 'cuadrante', etiqueta: 'Cuadrante', getter: (r) => r.cuadrante },
@@ -923,6 +932,18 @@ function MapaGeorreferenciacionContenido() {
   const radioDe = (_clave: string, base: number) => Math.max(1.5, base * escalaPuntos);
   const colorDelitoFinal = (_fuente: string, delito: string | null | undefined, auto: string) => coloresDelito[delito || 'Sin delito'] ?? auto;
   const [delitoEditandoColor, setDelitoEditandoColor] = useState<string | null>(null);
+  // ── Color por mes (modo Puntos) ──
+  // Con varios meses elegidos, cada mes pinta sus puntos con su propio color
+  // (editable; el cambio se ve al instante y sale en la leyenda de la descarga).
+  const [colorPorMes, setColorPorMes] = useState<boolean>(() => (leerJson('mepoy-color-por-mes', false) as unknown) === true);
+  const [coloresMes, setColoresMes] = useState<Record<string, string>>(() => leerJson('mepoy-colores-mes', {}));
+  useEffect(() => { try { localStorage.setItem('mepoy-color-por-mes', JSON.stringify(colorPorMes)); } catch { /* queda en memoria */ } }, [colorPorMes]);
+  useEffect(() => { try { localStorage.setItem('mepoy-colores-mes', JSON.stringify(coloresMes)); } catch { /* queda en memoria */ } }, [coloresMes]);
+  const cambiarColorMes = cambiarEnMapa(setColoresMes);
+  const colorDeMes = (mes: number | null | undefined) => (mes ? coloresMes[String(mes)] ?? COLOR_MES_AUTO[mes - 1] : '#94a3b8');
+  /** Color final de un punto de delitos/IRISP1: por mes (si está activo) o por delito. */
+  const colorPuntoFinal = (fuente: string, p: { delitoCorto?: string | null; mes?: number | null }) =>
+    colorPorMes ? colorDeMes(p.mes) : colorDelitoFinal(fuente, p.delitoCorto ?? null, colorPorDelitoSimple(p.delitoCorto ?? null));
 
   const [coloresSeleccionadosCalor, setColoresSeleccionadosCalor] = useState<string[]>(() => {
     try {
@@ -1673,7 +1694,7 @@ function MapaGeorreferenciacionContenido() {
         ? contarPorValor(puntosFiltrados.map((p) => String(p.fila[capa.colEstadoExistencia!] ?? 'Sin dato')))
         : [];
 
-      return { capa, puntosFiltrados, ordenDelitos, resumenEstado, resumenExistencia, todosLosDelitosCortos };
+      return { capa, puntosFiltrados, ordenDelitos, resumenEstado, resumenExistencia, todosLosDelitosCortos, columnaFecha: columnaFechaCapa };
     });
   }, [capasPuntos, puntosDelitosDesdeRegistros, filtrosPrincipales.municipio, delitosTendencia, filters.anio, filters.mes, filters.delito, filters.estacion, filters.cai, filters.cuadrante, filters.barrioHecho, filters.fechaInicial, filters.fechaFinal, periodos, fechaInicialGlobal, fechaFinalGlobal, limiteVigenciaActual, filtroCategoriaOperatividad, barriosElegidosNorm, poligonosElegidos, poligonosTodosBarrios]);
 
@@ -1751,13 +1772,13 @@ function MapaGeorreferenciacionContenido() {
   const puntosDelitosVisibles = useMemo(
     () => capasPuntosProcesadas
       .filter(({ capa }) => capa.tipo === 'delitos' && capa.visible)
-      .flatMap(({ puntosFiltrados }) => puntosFiltrados.map((p) => ({ lat: p.lat, lon: p.lon, delitoCorto: p.delitoCorto }))),
+      .flatMap(({ puntosFiltrados, columnaFecha }) => puntosFiltrados.map((p) => ({ lat: p.lat, lon: p.lon, delitoCorto: p.delitoCorto, mes: mesDePunto(p, columnaFecha) }))),
     [capasPuntosProcesadas],
   );
   const puntosIrisp1Visibles = useMemo(
     () => capasPuntosProcesadas
       .filter(({ capa }) => capa.tipo === 'irisp1' && capa.visible)
-      .flatMap(({ puntosFiltrados }) => puntosFiltrados.map((p) => ({ lat: p.lat, lon: p.lon, delitoCorto: p.delitoCorto }))),
+      .flatMap(({ puntosFiltrados, columnaFecha }) => puntosFiltrados.map((p) => ({ lat: p.lat, lon: p.lon, delitoCorto: p.delitoCorto, mes: mesDePunto(p, columnaFecha) }))),
     [capasPuntosProcesadas],
   );
 
@@ -1784,7 +1805,7 @@ function MapaGeorreferenciacionContenido() {
   // aparecía ni un punto ni el mapa de calor al elegir un delito.
   const puntosCrudosPorTipo = (tipo: 'irisp1' | 'delitos') => capasPuntosProcesadas
     .filter(({ capa }) => capa.tipo === tipo)
-    .flatMap(({ capa }) => capa.puntos.map((p) => ({ lat: p.lat, lon: p.lon, delitoCorto: p.delitoCorto })));
+    .flatMap(({ capa, columnaFecha }) => capa.puntos.map((p) => ({ lat: p.lat, lon: p.lon, delitoCorto: p.delitoCorto, mes: mesDePunto(p, columnaFecha) })));
 
   const tablaDelitosFullscreen = useMemo(() => {
     if (!panelFuenteFullscreen) return [];
@@ -2097,19 +2118,26 @@ function MapaGeorreferenciacionContenido() {
     if (!verPuntos) return [];
     const lista: PuntoMarcadoExport[] = [];
     if (mostrarCalorDelitos) for (const p of puntosDelitosParaMostrar) {
-      const delito = (p as any).delitoCorto ?? null;
-      const color = colorDelitoFinal('delitos', delito, colorPorDelitoSimple(delito));
+      const color = colorPuntoFinal('delitos', p);
       lista.push({ lat: p.lat, lon: p.lon, color, radio: radioDe('delitos', 4), relleno: 0.75, grosor: 1 });
     }
     if (mostrarCalorIrisp1) for (const p of puntosIrisp1ParaMostrar) {
-      const delito = (p as any).delitoCorto ?? null;
-      const color = colorDelitoFinal('irisp1', delito, colorPorDelitoSimple(delito));
+      const color = colorPuntoFinal('irisp1', p);
       lista.push({ lat: p.lat, lon: p.lon, color, radio: radioDe('irisp1', 4), relleno: 0.4, grosor: 2 });
     }
     if (mostrarCalorOperatividad) for (const p of puntosOperatividadParaMostrar) lista.push({ lat: p.lat, lon: p.lon, color: colorCapa('operatividad', '#d97706'), radio: radioDe('operatividad', 4), relleno: 0.75, grosor: 1 });
     if (mostrarCalorMacri) for (const p of puntosMacriParaMostrar) lista.push({ lat: p.lat, lon: p.lon, color: colorCapa('macri', '#7c3aed'), radio: radioDe('macri', 4), relleno: 0.75, grosor: 1 });
     if (mostrarCalorRnmc) for (const p of puntosRnmcParaMostrar) lista.push({ lat: p.lat, lon: p.lon, color: colorCapa('rnmc', '#db2777'), radio: radioDe('rnmc', 4), relleno: 0.75, grosor: 1 });
     return lista;
+  }
+
+  function leyendaPuntosExport() {
+    if (!verPuntos || !colorPorMes || mesesEnMapa.length === 0) return null;
+    return {
+      titulo: tituloDelitosMes,
+      subtitulo: 'Color por mes',
+      items: mesesEnMapa.map(({ mes, casos }) => ({ color: colorDeMes(mes), texto: `${NOMBRES_MES[mes - 1]} — ${formatNumero(casos)} casos` })),
+    };
   }
 
   function conOpcionesDescarga<T extends { flechas?: unknown[]; etiquetas: string[]; gruposEtiquetas?: unknown[] }>(o: T, vista?: L.LatLngBounds): T {
@@ -2119,6 +2147,7 @@ function MapaGeorreferenciacionContenido() {
       // Calor y/o puntos: exactamente lo que está activo en pantalla.
       mostrarCalor: verCalor,
       puntosMarcados: puntosParaExportar(),
+      leyendaPuntos: leyendaPuntosExport(),
       flechas: opcionesDescarga.rotulos ? o.flechas : [],
       etiquetas: opcionesDescarga.totales ? o.etiquetas : [],
       gruposEtiquetas: opcionesDescarga.totales ? o.gruposEtiquetas : [],
@@ -2415,6 +2444,17 @@ function MapaGeorreferenciacionContenido() {
   // modo comparación automático (ver punto 13 de la lógica pedida).
   const mostrarCalorDelitos = fuentesActivas.delitos && (pantallaCompleta ? !!seleccionDelitos : capasPuntos.some((c) => c.tipo === 'delitos' && c.visible));
   const mostrarCalorIrisp1 = fuentesActivas.irisp1 && (pantallaCompleta ? !!seleccionIrisp1 : capasPuntos.some((c) => c.tipo === 'irisp1' && c.visible));
+  // Meses que se ven en el mapa (con sus casos), para la leyenda y la descarga.
+  const mesesEnMapa = useMemo(() => {
+    const conteo = new Map<number, number>();
+    const fuentes = [...(mostrarCalorDelitos ? puntosDelitosParaMostrar : []), ...(mostrarCalorIrisp1 ? puntosIrisp1ParaMostrar : [])] as { mes?: number | null; delitoCorto?: string | null }[];
+    const delitos = new Set<string>();
+    for (const p of fuentes) { if (p.mes) conteo.set(p.mes, (conteo.get(p.mes) ?? 0) + 1); if (p.delitoCorto) delitos.add(p.delitoCorto); }
+    const lista = [...conteo].sort((a, b) => a[0] - b[0]).map(([mes, casos]) => ({ mes, casos }));
+    return Object.assign(lista, { delitos: [...delitos].sort() });
+  }, [puntosDelitosParaMostrar, puntosIrisp1ParaMostrar, mostrarCalorDelitos, mostrarCalorIrisp1]);
+  // Delito(s) de la leyenda: los del filtro, o los que se ven (si son pocos).
+  const tituloDelitosMes = filters.delito.length > 0 ? filters.delito.join(', ') : mesesEnMapa.delitos.length > 0 && mesesEnMapa.delitos.length <= 3 ? mesesEnMapa.delitos.join(', ') : 'Todos los delitos';
   // Operatividad y Macri son más simples que Delitos/IRISP1: no tienen modo
   // "pantalla completa" propio ni entran en "Comparar" (esa comparación
   // sigue siendo específicamente IRISP1 vs Delitos) — solo se encienden con
@@ -3642,16 +3682,16 @@ function MapaGeorreferenciacionContenido() {
                 fuente), respetando los mismos checkboxes de arriba. */}
             {verPuntos && mostrarCalorDelitos && puntosDelitosParaMostrar.map((p, i) => {
               const delito = (p as any).delitoCorto ?? null;
-              const color = colorDelitoFinal('delitos', delito, colorPorDelitoSimple(delito));
+              const color = colorPuntoFinal('delitos', p);
               return (
                 <CircleMarker key={`pd-${i}`} center={[p.lat, p.lon]} radius={radioDe('delitos', 4)} pathOptions={{ color, weight: 1, fillColor: color, fillOpacity: 0.75 }}>
-                  <Popup>{delito ?? 'Delito'}</Popup>
+                  <Popup>{delito ?? 'Delito'}{colorPorMes && p.mes ? ` · ${NOMBRES_MES[p.mes - 1]}` : ''}</Popup>
                 </CircleMarker>
               );
             })}
             {verPuntos && mostrarCalorIrisp1 && puntosIrisp1ParaMostrar.map((p, i) => {
               const delito = (p as any).delitoCorto ?? null;
-              const color = colorDelitoFinal('irisp1', delito, colorPorDelitoSimple(delito));
+              const color = colorPuntoFinal('irisp1', p);
               return (
                 <CircleMarker key={`pi-${i}`} center={[p.lat, p.lon]} radius={radioDe('irisp1', 4)} pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.4 }}>
                   <Popup>{delito ?? 'IRISP1'}</Popup>
@@ -3735,12 +3775,12 @@ function MapaGeorreferenciacionContenido() {
                 Delitos/IRISP1) — cada una ya tiene su propio bloque de
                 puntos, correctamente controlado por su propio checkbox y
                 por el modo Puntos/Calor (ver más abajo). */}
-            {!modoComparacion && !mostrarCalorDelitos && !mostrarCalorIrisp1 && capasPuntosProcesadas.filter(({ capa }) => capa.visible && capa.tipo !== 'operatividad' && capa.tipo !== 'macri' && capa.tipo !== 'rnmc').map(({ capa, puntosFiltrados, ordenDelitos }) => (
+            {!modoComparacion && !mostrarCalorDelitos && !mostrarCalorIrisp1 && capasPuntosProcesadas.filter(({ capa }) => capa.visible && capa.tipo !== 'operatividad' && capa.tipo !== 'macri' && capa.tipo !== 'rnmc').map(({ capa, puntosFiltrados, ordenDelitos, columnaFecha }) => (
               puntosFiltrados.map((p, i) => {
                 // Vista normal (sin comparar): cada delito con su propio
                 // color, igual que semaforiza el resto del dashboard.
                 const claveEstilo = capa.tipo;
-                const color = (capa.colDelito ? coloresDelito[p.delitoCorto || 'Sin delito'] : undefined) ?? (capa.colDelito ? colorPorDelito(p.delitoCorto ?? '', ordenDelitos, capa.tipo) : (capa.tipo === 'irisp1' ? '#2563eb' : capa.tipo === 'delitos' ? '#dc2626' : '#116762'));
+                const color = colorPorMes && (capa.tipo === 'delitos' || capa.tipo === 'irisp1') ? colorDeMes(mesDePunto(p, columnaFecha)) : (capa.colDelito ? coloresDelito[p.delitoCorto || 'Sin delito'] : undefined) ?? (capa.colDelito ? colorPorDelito(p.delitoCorto ?? '', ordenDelitos, capa.tipo) : (capa.tipo === 'irisp1' ? '#2563eb' : capa.tipo === 'delitos' ? '#dc2626' : '#116762'));
                 return (
                   <CircleMarker
                     key={`${capa.id}-${i}`}
@@ -3893,9 +3933,49 @@ function MapaGeorreferenciacionContenido() {
                   {modoComparacion && mostrarCalorDelitos && mostrarCalorIrisp1 && (
                     <p className="flex items-center gap-1.5 text-slate-600"><span className="h-3 w-3 rounded-full" style={{ background: 'radial-gradient(circle, #ec4899, #a21caf)' }} /> Correspondencia espacial IRISP1 vs Delitos</p>
                   )}
+                        {verPuntos && (mostrarCalorDelitos || mostrarCalorIrisp1) && (
+                          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2" data-color-por-mes>
+                            <label className="flex cursor-pointer items-center gap-2 text-[11.5px] font-semibold text-[#10233f]">
+                              <input type="checkbox" checked={colorPorMes} onChange={(e) => setColorPorMes(e.target.checked)} className="h-3.5 w-3.5 accent-[#116762]" />
+                              Color de los puntos por mes
+                            </label>
+                            {colorPorMes && (
+                              <div className="mt-1.5 space-y-0.5">
+                                <p className="text-[10px] text-slate-500">{tituloDelitosMes}</p>
+                                {mesesEnMapa.length === 0 && <p className="text-[10.5px] text-slate-400">Sin puntos con fecha en el mapa.</p>}
+                                {mesesEnMapa.map(({ mes, casos }) => {
+                                  const idEdicion = `mes:${mes}`;
+                                  const abierto = delitoEditandoColor === idEdicion;
+                                  return (
+                                    <div key={mes}>
+                                      <div className="flex items-center gap-2 text-[11.5px] text-slate-600">
+                                        <button
+                                          type="button"
+                                          onClick={() => setDelitoEditandoColor((v) => (v === idEdicion ? null : idEdicion))}
+                                          aria-expanded={abierto}
+                                          title={`Cambiar el color de ${NOMBRES_MES[mes - 1]}`}
+                                          className={clsx('h-3.5 w-3.5 shrink-0 rounded-full ring-1 transition hover:scale-125', abierto || coloresMes[String(mes)] ? 'ring-2 ring-[#10233f]' : 'ring-white')}
+                                          style={{ backgroundColor: colorDeMes(mes) }}
+                                        />
+                                        <span className="min-w-0 flex-1 truncate">{NOMBRES_MES[mes - 1]}</span>
+                                        <span className="tabular-nums font-semibold text-[#10233f]">{formatNumero(casos)}</span>
+                                      </div>
+                                      {abierto && (
+                                        <div className="my-1">
+                                          <SelectorColorRapido valor={coloresMes[String(mes)] ?? null} colorAuto={colorDeMes(mes)} onChange={(c) => cambiarColorMes(String(mes), c)} />
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                                {mesesEnMapa.length > 0 && <p className="pt-0.5 text-[10px] text-slate-400">Clic en un color para cambiarlo. Sale así en la descarga.</p>}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {([['delitos', 'Delitos'], ['irisp1', 'IRISP1']] as const).filter(([fuente]) => convencionesDelitos[fuente].length > 0).map(([fuente, nombre]) => {
                           const lista = convencionesDelitos[fuente];
-                          const conColor = verPuntos;
+                          const conColor = verPuntos && !colorPorMes;
                           return (
                             <div key={fuente}>
                               <p className="font-semibold text-[#10233f]">{nombre} en el mapa</p>

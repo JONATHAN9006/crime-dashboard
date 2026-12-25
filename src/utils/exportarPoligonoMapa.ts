@@ -122,6 +122,8 @@ export interface OpcionesPoligonoAislado {
   mostrarCalor?: boolean;
   // Modo «Puntos» activo en pantalla: cada punto con su color y tamaño.
   puntosMarcados?: PuntoMarcadoExport[];
+  /** Convención de los puntos (p. ej. color por mes): recuadro abajo a la izquierda. */
+  leyendaPuntos?: { titulo: string; subtitulo?: string; items: { color: string; texto: string }[] } | null;
   // Alto relieve activo en pantalla: se pinta el mismo relieve (DEM).
   relieve?: { modo: ModoRelieve; exageracion: number; vias: boolean };
 }
@@ -670,6 +672,54 @@ export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAis
     // Encuadre de pantalla: 11.5 px en pantalla × (px del lienzo / px de pantalla).
     const escalaFija = opciones.escalaFlechas ?? (vistaFija && escalaPantalla ? ((lonAX(1) - lonAX(0)) / escalaPantalla.pxPorGradoLon) * (11.5 / 15) : undefined);
     dibujarFlechasBarrios(ctx, flechas, (lat, lon) => ({ x: lonAX(lon), y: latAY(lat) }), canvas.width, canvas.height, escalaFija);
+  }
+
+  // 7) Convención de los puntos (delito y color de cada mes), abajo a la izquierda.
+  const leyenda = opciones.leyendaPuntos;
+  if (leyenda && leyenda.items.length > 0) {
+    const k = canvas.width / 1200;
+    const fs = Math.max(11, 14 * k), pad = 12 * k, fila = fs * 1.55, r = fs * 0.42;
+    ctx.save();
+    ctx.font = `700 ${fs * 1.05}px system-ui, Arial, sans-serif`;
+    const anchoTitulo = ctx.measureText(leyenda.titulo).width;
+    ctx.font = `500 ${fs * 0.85}px system-ui, Arial, sans-serif`;
+    const anchoSub = leyenda.subtitulo ? ctx.measureText(leyenda.subtitulo).width : 0;
+    ctx.font = `600 ${fs}px system-ui, Arial, sans-serif`;
+    const anchoItems = Math.max(...leyenda.items.map((it) => ctx.measureText(it.texto).width)) + r * 2 + fs * 0.6;
+    const ancho = Math.max(anchoTitulo, anchoSub, anchoItems) + pad * 2;
+    const alto = pad * 2 + fs * 1.3 + (leyenda.subtitulo ? fs * 1.1 : 0) + fila * leyenda.items.length;
+    const x0 = pad * 1.5, y0 = canvas.height - alto - pad * 1.5;
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = Math.max(1, k);
+    const rr = 8 * k;
+    ctx.beginPath();
+    ctx.moveTo(x0 + rr, y0); ctx.arcTo(x0 + ancho, y0, x0 + ancho, y0 + alto, rr); ctx.arcTo(x0 + ancho, y0 + alto, x0, y0 + alto, rr);
+    ctx.arcTo(x0, y0 + alto, x0, y0, rr); ctx.arcTo(x0, y0, x0 + ancho, y0, rr); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.textBaseline = 'middle';
+    let y = y0 + pad + fs * 0.6;
+    ctx.fillStyle = '#10233f';
+    ctx.font = `700 ${fs * 1.05}px system-ui, Arial, sans-serif`;
+    ctx.fillText(leyenda.titulo, x0 + pad, y);
+    y += fs * 1.15;
+    if (leyenda.subtitulo) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = `500 ${fs * 0.85}px system-ui, Arial, sans-serif`;
+      ctx.fillText(leyenda.subtitulo, x0 + pad, y);
+      y += fs * 1.1;
+    }
+    ctx.font = `600 ${fs}px system-ui, Arial, sans-serif`;
+    for (const it of leyenda.items) {
+      y += fila / 2;
+      ctx.beginPath(); ctx.arc(x0 + pad + r, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = it.color; ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 1.5 * k); ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.fillText(it.texto, x0 + pad + r * 2 + fs * 0.6, y);
+      y += fila / 2;
+    }
+    ctx.restore();
   }
 
   return canvas;
