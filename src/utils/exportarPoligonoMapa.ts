@@ -96,13 +96,6 @@ export interface OpcionesPoligonoAislado {
   // true = el mapa de calles cubre TODA la imagen (como en pantalla), no solo
   // el interior del recorte. Para la descarga del mapa general.
   fondoCompleto?: boolean;
-  /**
-   * Zonas extra (anillos lon/lat) que se muestran con calles y calor aunque
-   * estén fuera del polígono — p. ej. un círculo alrededor de cada delito
-   * ocurrido fuera del shapefile. Se recortan como el polígono, pero con un
-   * borde gris suave en vez del borde negro de la jurisdicción.
-   */
-  zonasExtra?: [number, number][][];
   /** Color del relleno neutro dentro del polígono (por defecto #e5e3df). */
   colorFondoPoligono?: string;
   // Marcadores puntuales con número (Plan Candado): mismo color, forma y
@@ -140,7 +133,7 @@ export interface OpcionesPoligonoAislado {
 // resultado (eso lo deciden las funciones de más abajo: descargar, copiar
 // al portapapeles, o generar una miniatura de vista previa).
 export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAislado): Promise<HTMLCanvasElement> {
-  const { feature, puntos, colores, etiquetas, gruposEtiquetas = [], flechas = [], mostrarCalor = true, puntosMarcados = [], rellenos = [], marcadores = [], escalaPantalla, ampliarParaMarcadores = 'dentro', relieve, fondoCompleto = false, zonasExtra = [], colorFondoPoligono = '#e5e3df', opacidadPoligono = 0.08, opacidadCalor = 0.8, opacidadEtiquetas = 1, colorBorde = '#000000', anillosInternos = [], anchoLienzo = 1200, tamanoFuenteBase = 15, mostrarCalles = true, margen: margenPedido = 0.08, aspectoObjetivo, vistaFija, mapaBase = 'mapa' } = opciones;
+  const { feature, puntos, colores, etiquetas, gruposEtiquetas = [], flechas = [], mostrarCalor = true, puntosMarcados = [], rellenos = [], marcadores = [], escalaPantalla, ampliarParaMarcadores = 'dentro', relieve, fondoCompleto = false, colorFondoPoligono = '#e5e3df', opacidadPoligono = 0.08, opacidadCalor = 0.8, opacidadEtiquetas = 1, colorBorde = '#000000', anillosInternos = [], anchoLienzo = 1200, tamanoFuenteBase = 15, mostrarCalles = true, margen: margenPedido = 0.08, aspectoObjetivo, vistaFija, mapaBase = 'mapa' } = opciones;
   const margen = vistaFija ? 0 : margenPedido;
 
   const anillos = extraerAnillos(feature);
@@ -242,15 +235,9 @@ export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAis
   canvas.height = alto;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
 
-  // Con zonas extra, todos los anillos se trazan en el MISMO sentido para
-  // que el recorte sea la unión (si no, un círculo que se cruza con el
-  // polígono podría «restarse» y dejar un hueco).
-  const areaFirmada = (an: [number, number][]) => { let a = 0; for (let i = 0, j = an.length - 1; i < an.length; j = i++) a += (an[j][0] - an[i][0]) * (an[j][1] + an[i][1]); return a; };
-  const mismoSentido = (an: [number, number][]) => (areaFirmada(an) < 0 ? [...an].reverse() : an);
-  const anillosRecorte = zonasExtra.length > 0 ? [...anillos, ...zonasExtra].map(mismoSentido) : anillos;
-  function trazarAnillosComoRuta(soloJurisdiccion = false) {
+  function trazarAnillosComoRuta() {
     ctx.beginPath();
-    for (const anillo of soloJurisdiccion ? anillos : anillosRecorte) {
+    for (const anillo of anillos) {
       if (anillo.length === 0) continue;
       ctx.moveTo(lonAX(anillo[0][0]), latAY(anillo[0][1]));
       for (let i = 1; i < anillo.length; i++) ctx.lineTo(lonAX(anillo[i][0]), latAY(anillo[i][1]));
@@ -460,18 +447,8 @@ export async function generarCanvasPoligonoAislado(opciones: OpcionesPoligonoAis
     ctx.restore();
   }
 
-  // 4) Borde del polígono, sin recorte (las zonas extra llevan un borde gris suave).
-  if (zonasExtra.length > 0) {
-    ctx.save();
-    ctx.beginPath();
-    for (const an of zonasExtra) { if (!an.length) continue; ctx.moveTo(lonAX(an[0][0]), latAY(an[0][1])); for (let i = 1; i < an.length; i++) ctx.lineTo(lonAX(an[i][0]), latAY(an[i][1])); ctx.closePath(); }
-    ctx.strokeStyle = 'rgba(100,116,139,0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 4]);
-    ctx.stroke();
-    ctx.restore();
-  }
-  trazarAnillosComoRuta(true);
+  // 4) Borde del polígono, sin recorte.
+  trazarAnillosComoRuta();
   ctx.strokeStyle = colorBorde;
   ctx.lineWidth = 3;
   ctx.stroke();

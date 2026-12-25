@@ -2291,8 +2291,20 @@ function MapaGeorreferenciacionContenido() {
     if (!mapaRef.current) return;
     setDescargandoZona(true);
     try {
-      const bounds = mapaRef.current.getBounds();
-      const sur = bounds.getSouth(), norte = bounds.getNorth(), oeste = bounds.getWest(), este = bounds.getEast();
+      const boundsPantalla = mapaRef.current.getBounds();
+      // Encuadre: lo que se ve en pantalla AMPLIADO para que entren TODOS los
+      // puntos que se muestran en el mapa (también los de fuera del
+      // shapefile), con un margen. Las coordenadas no se tocan.
+      const puntosDelMapa: { lat: number; lon: number }[] = [...todosLosPuntosDelitosVisibles, ...puntosParaExportar()]
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+      let sur = boundsPantalla.getSouth(), norte = boundsPantalla.getNorth(), oeste = boundsPantalla.getWest(), este = boundsPantalla.getEast();
+      const altoOrig = norte - sur, anchoOrig = este - oeste;
+      for (const p of puntosDelMapa) { if (p.lat < sur) sur = p.lat; if (p.lat > norte) norte = p.lat; if (p.lon < oeste) oeste = p.lon; if (p.lon > este) este = p.lon; }
+      if (norte - sur > altoOrig + 1e-9 || este - oeste > anchoOrig + 1e-9) {
+        const mLat = (norte - sur) * 0.05, mLon = (este - oeste) * 0.05;
+        sur -= mLat; norte += mLat; oeste -= mLon; este += mLon;
+      }
+      const bounds = L.latLngBounds([sur, oeste], [norte, este]);
       const featureRectangular = {
         type: 'Feature',
         geometry: { type: 'Polygon', coordinates: [[[oeste, sur], [este, sur], [este, norte], [oeste, norte], [oeste, sur]]] },
@@ -2334,45 +2346,25 @@ function MapaGeorreferenciacionContenido() {
 
       const puntosVisibles = todosLosPuntosDelitosVisibles;
 
-      // Delitos FUERA del shapefile (p. ej. veredas como Cajete): en vez de
-      // quedar recortados, cada uno sale con un pequeño círculo de mapa
-      // alrededor (calles + calor), sin tener que activar otra capa.
-      const zonasExtra: [number, number][][] = [];
-      if (anillosCapasParaRecorte.length > 0 && opcionesDescarga.fondoTransparente) {
-        const cajas = anillosCapasParaRecorte.map((an) => {
-          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-          for (const [lon, lat] of an) { if (lon < x0) x0 = lon; if (lon > x1) x1 = lon; if (lat < y0) y0 = lat; if (lat > y1) y1 = lat; }
-          return { an, x0, x1, y0, y1 };
-        });
-        const dentro = (lon: number, lat: number) => cajas.some(({ an, x0, x1, y0, y1 }) => {
-          if (lon < x0 || lon > x1 || lat < y0 || lat > y1) return false;
-          let adentro = false;
-          for (let i = 0, j = an.length - 1; i < an.length; j = i++) {
-            const [xi, yi] = an[i], [xj, yj] = an[j];
-            if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) adentro = !adentro;
-          }
-          return adentro;
-        });
-        // Los delitos cercanos entre sí comparten un solo círculo (centrado en
-        // ellos y lo bastante grande para contenerlos a todos).
-        const RADIO_M = 320, M_POR_GRADO = 111320;
-        const grupos = new Map<string, { lat: number; lon: number }[]>();
-        const celda = (RADIO_M * 2) / M_POR_GRADO;
-        const candidatos: { lat: number; lon: number }[] = [...puntosVisibles, ...puntosParaExportar()];
-        for (const p of candidatos) {
-          if (p.lat < sur || p.lat > norte || p.lon < oeste || p.lon > este || dentro(p.lon, p.lat)) continue;
-          const clave = `${Math.round(p.lat / celda)},${Math.round(p.lon / celda)}`;
-          grupos.set(clave, [...(grupos.get(clave) ?? []), p]);
+      // ¿Hay puntos FUERA del shapefile? Entonces la imagen va SIN recorte
+      // (mapa base completo), para que esos puntos se vean en su sitio real
+      // —sin círculos ni marcos añadidos—. Sin puntos afuera, se respeta la
+      // opción «Fondo transparente» de siempre.
+      const cajasRecorte = anillosCapasParaRecorte.map((an) => {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const [lon, lat] of an) { if (lon < x0) x0 = lon; if (lon > x1) x1 = lon; if (lat < y0) y0 = lat; if (lat > y1) y1 = lat; }
+        return { an, x0, x1, y0, y1 };
+      });
+      const dentroDeCapas = (lon: number, lat: number) => cajasRecorte.some(({ an, x0, x1, y0, y1 }) => {
+        if (lon < x0 || lon > x1 || lat < y0 || lat > y1) return false;
+        let adentro = false;
+        for (let i = 0, j = an.length - 1; i < an.length; j = i++) {
+          const [xi, yi] = an[i], [xj, yj] = an[j];
+          if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) adentro = !adentro;
         }
-        for (const miembros of grupos.values()) {
-          const cLat = miembros.reduce((a, m) => a + m.lat, 0) / miembros.length;
-          const cLon = miembros.reduce((a, m) => a + m.lon, 0) / miembros.length;
-          const cos = Math.cos((cLat * Math.PI) / 180);
-          const lejos = Math.max(0, ...miembros.map((m) => Math.hypot((m.lat - cLat) * M_POR_GRADO, (m.lon - cLon) * M_POR_GRADO * cos)));
-          const dLat = Math.max(RADIO_M, lejos + 140) / M_POR_GRADO, dLon = dLat / cos;
-          zonasExtra.push(Array.from({ length: 41 }, (_, i) => { const t = (2 * Math.PI * i) / 40; return [cLon + Math.cos(t) * dLon, cLat + Math.sin(t) * dLat] as [number, number]; }));
-        }
-      }
+        return adentro;
+      });
+      const hayPuntosFuera = anillosCapasParaRecorte.length > 0 && puntosDelMapa.some((p) => !dentroDeCapas(p.lon, p.lat));
 
       // Un año por grupo — si los puntos visibles solo tienen un año, sigue
       // saliendo una sola caja (comportamiento de siempre); con varios años
@@ -2425,16 +2417,16 @@ function MapaGeorreferenciacionContenido() {
         opacidadEtiquetas: opacidades.etiquetas / 100,
         rellenos: rellenosParaExportar(),
         anillosInternos: anillosCapasParaRecorte,
-        zonasExtra,
         colorBorde: '#1f2937',
         tamanoFuenteBase: 8,
         // Fondo transparente fuera de la jurisdicción (como siempre), salvo que se pida el mapa completo.
-        fondoCompleto: !opcionesDescarga.fondoTransparente,
+        fondoCompleto: !opcionesDescarga.fondoTransparente || hayPuntosFuera,
         // Mismo encuadre de la pantalla: barrios, rótulos y escala quedan
         // donde el usuario los ve (antes se ampliaba al contorno completo
         // de las capas y los rótulos quedaban amontonados).
         vistaFija: { sur, norte, oeste, este },
-        anchoLienzo: Math.round(Math.min(2600, Math.max(1200, (mapaRef.current.getSize().x || 1200) * 1.8))),
+        // PNG en alta resolución.
+        anchoLienzo: Math.round(Math.min(3200, Math.max(2200, (mapaRef.current.getSize().x || 1200) * 2))),
       }, bounds));
     } catch (err) {
       console.error('[MapaGeorreferenciacion] Falló la descarga del mapa general:', err);
