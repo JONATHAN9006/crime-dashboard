@@ -2334,6 +2334,46 @@ function MapaGeorreferenciacionContenido() {
 
       const puntosVisibles = todosLosPuntosDelitosVisibles;
 
+      // Delitos FUERA del shapefile (p. ej. veredas como Cajete): en vez de
+      // quedar recortados, cada uno sale con un pequeño círculo de mapa
+      // alrededor (calles + calor), sin tener que activar otra capa.
+      const zonasExtra: [number, number][][] = [];
+      if (anillosCapasParaRecorte.length > 0 && opcionesDescarga.fondoTransparente) {
+        const cajas = anillosCapasParaRecorte.map((an) => {
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const [lon, lat] of an) { if (lon < x0) x0 = lon; if (lon > x1) x1 = lon; if (lat < y0) y0 = lat; if (lat > y1) y1 = lat; }
+          return { an, x0, x1, y0, y1 };
+        });
+        const dentro = (lon: number, lat: number) => cajas.some(({ an, x0, x1, y0, y1 }) => {
+          if (lon < x0 || lon > x1 || lat < y0 || lat > y1) return false;
+          let adentro = false;
+          for (let i = 0, j = an.length - 1; i < an.length; j = i++) {
+            const [xi, yi] = an[i], [xj, yj] = an[j];
+            if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) adentro = !adentro;
+          }
+          return adentro;
+        });
+        // Los delitos cercanos entre sí comparten un solo círculo (centrado en
+        // ellos y lo bastante grande para contenerlos a todos).
+        const RADIO_M = 320, M_POR_GRADO = 111320;
+        const grupos = new Map<string, { lat: number; lon: number }[]>();
+        const celda = (RADIO_M * 2) / M_POR_GRADO;
+        const candidatos: { lat: number; lon: number }[] = [...puntosVisibles, ...puntosParaExportar()];
+        for (const p of candidatos) {
+          if (p.lat < sur || p.lat > norte || p.lon < oeste || p.lon > este || dentro(p.lon, p.lat)) continue;
+          const clave = `${Math.round(p.lat / celda)},${Math.round(p.lon / celda)}`;
+          grupos.set(clave, [...(grupos.get(clave) ?? []), p]);
+        }
+        for (const miembros of grupos.values()) {
+          const cLat = miembros.reduce((a, m) => a + m.lat, 0) / miembros.length;
+          const cLon = miembros.reduce((a, m) => a + m.lon, 0) / miembros.length;
+          const cos = Math.cos((cLat * Math.PI) / 180);
+          const lejos = Math.max(0, ...miembros.map((m) => Math.hypot((m.lat - cLat) * M_POR_GRADO, (m.lon - cLon) * M_POR_GRADO * cos)));
+          const dLat = Math.max(RADIO_M, lejos + 140) / M_POR_GRADO, dLon = dLat / cos;
+          zonasExtra.push(Array.from({ length: 41 }, (_, i) => { const t = (2 * Math.PI * i) / 40; return [cLon + Math.cos(t) * dLon, cLat + Math.sin(t) * dLat] as [number, number]; }));
+        }
+      }
+
       // Un año por grupo — si los puntos visibles solo tienen un año, sigue
       // saliendo una sola caja (comportamiento de siempre); con varios años
       // (típico en multifecha), cada año se separa en su propia caja.
@@ -2385,6 +2425,7 @@ function MapaGeorreferenciacionContenido() {
         opacidadEtiquetas: opacidades.etiquetas / 100,
         rellenos: rellenosParaExportar(),
         anillosInternos: anillosCapasParaRecorte,
+        zonasExtra,
         colorBorde: '#1f2937',
         tamanoFuenteBase: 8,
         // Fondo transparente fuera de la jurisdicción (como siempre), salvo que se pida el mapa completo.
