@@ -5,7 +5,7 @@ import { VariacionPct, claseDif } from './ComparativoComun';
 // filas sueltas (Homicidio, Lesiones, Feminicidios), «Modalidades de hurto»
 // y «Modalidades de secuestro» con su TOTAL, y luego Delitos sexuales,
 // Extorsión, Piratería, Terrorismo y Violencia intrafamiliar. Sin Hurto a
-// celular, bicicletas, cable ni acciones subversivas (a pedido).
+// celular, bicicletas, cable, bancos ni acciones subversivas (a pedido).
 
 export interface CifraDelito { key: string; anterior: number; actual: number; totalAnterior?: number }
 interface FilaT { etiqueta: string; anterior: number; actual: number; totalAnterior: number }
@@ -29,7 +29,6 @@ const HURTO: Regla[] = [
   [/^H\.?\s*COMERCIO$/, 'Hurto comercio'],
   [/^H\.?\s*AUTOMOTORES$/, 'Hurto automotores'],
   [/^H\.?\s*MOTOS$/, 'Hurto motocicletas'],
-  [/FINANCIERA|BANCO/, 'Hurto bancos'],
   [/SEMOVIENTE|ABIGEATO|GANADO/, 'Hurto a semovientes'],
 ];
 const SECUESTRO: Regla[] = [
@@ -44,7 +43,7 @@ const SUELTAS_ABAJO: Regla[] = [
   [/^V\.?\s*INTRAFAMILIAR$|VIOLENCIA INTRAFAMILIAR/, 'Violencia intrafamiliar'],
 ];
 // Fuera de la tabla (a pedido) y los que MEPOY no mide.
-const EXCLUIDOS = /CELULAR|BICICLETA|CABLE|SUBVERSIV|EN AT$|\bAT$/;
+const EXCLUIDOS = /CELULAR|BICICLETA|CABLE|SUBVERSIV|FINANCIERA|BANCO|EN AT$|\bAT$/;
 
 export function construirTablaDelitos(cifras: CifraDelito[], soloConDatos = false): Seccion[] {
   const usados = new Set<string>();

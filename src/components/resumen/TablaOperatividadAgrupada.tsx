@@ -1,7 +1,6 @@
 import { VariacionPct, claseDif } from './ComparativoComun';
 import type { OperatividadRecord } from '../../types/operatividad';
 import { formatDecimal, formatNumero } from '../../utils/aggregations';
-import { notaAjustesOficiales } from '../../utils/ajustesOficialesOperatividad';
 import { agruparCircunstancia, cuentaComoOperatividad, gramosDroga, tipoOperatividad, type UnidadDroga } from '../../utils/operatividadConteo';
 
 // Comparativo de Operatividad con la MISMA estructura de la tabla del
@@ -169,7 +168,6 @@ export function TablaOperatividadAgrupada({ grupos, ventana, unidad, mostrarApor
           })}
         </tbody>
       </table>
-      {grupos.some((g) => g.esDroga) && <p className="mt-1.5 px-1 text-[11.5px] text-slate-500">* {notaAjustesOficiales()}</p>}
     </div>
   );
 }
