@@ -748,10 +748,14 @@ function MapaGeorreferenciacionContenido() {
   // es la fecha más reciente que traigan los datos (FECHA_MAX_PARAMETRO
   // si el archivo la trae, o si no, la fecha más reciente encontrada) —
   // nunca una fecha fija en el código.
+  // Elegir solo MESES (sin año) no abre el histórico: siguen siendo los
+  // meses de la vigencia actual (p. ej. ene–mar 2026). Solo Año, Fecha o
+  // Periodos cambian la vigencia. Antes, al elegir meses, el mapa sumaba
+  // esos meses de TODOS los años.
   const hayFiltroTemporalMapa = !!filtrosMapa.fechaInicial || !!filtrosMapa.fechaFinal
-    || filtrosMapa.anio.length > 0 || filtrosMapa.mes.length > 0
+    || filtrosMapa.anio.length > 0
     || !!fechaInicialGlobal || !!fechaFinalGlobal
-    || filtrosPrincipales.anio.length > 0 || filtrosPrincipales.mes.length > 0
+    || filtrosPrincipales.anio.length > 0
     || periodos.length > 0;
   const limiteVigenciaActual = useMemo(() => {
     if (hayFiltroTemporalMapa) return null;
@@ -2684,7 +2688,9 @@ function MapaGeorreferenciacionContenido() {
   const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   const etiquetasMes = Object.fromEntries(NOMBRES_MES.map((n, idx) => [String(idx + 1), n]));
   const textoVigencia = limiteVigenciaActual
-    ? `${limiteVigenciaActual.inicio.getFullYear()} (hasta ${limiteVigenciaActual.fin.toLocaleDateString('es-CO')})`
+    ? filtrosMapa.mes.length > 0
+      ? `${limiteVigenciaActual.inicio.getFullYear()} · ${filtrosMapa.mes.map((m) => NOMBRES_MES[Number(m) - 1]?.slice(0, 3)).join(', ')}`
+      : `${limiteVigenciaActual.inicio.getFullYear()} (hasta ${limiteVigenciaActual.fin.toLocaleDateString('es-CO')})`
     : filtrosMapa.fechaInicial || filtrosMapa.fechaFinal
       ? `${filtrosMapa.fechaInicial || '…'} a ${filtrosMapa.fechaFinal || '…'}`
       : filtrosMapa.anio.length > 0
